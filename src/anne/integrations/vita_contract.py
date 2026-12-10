@@ -11,6 +11,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from anne.core.trace import CycleTrace
+
 CONTRACT_SCHEMA_VERSION = "1.0"
 RULESET_VERSION = "1.0"
 SOURCE_SYSTEM = "VITA_ENGINE"
@@ -245,6 +247,58 @@ def evaluate_vita_contract(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def build_vita_cycle_trace(
+    payload: Mapping[str, Any],
+    evaluation: Mapping[str, Any] | None = None,
+) -> CycleTrace:
+    """Record a VITA evaluation in ANNE's existing canonical CycleTrace."""
+    report = dict(evaluation or evaluate_vita_contract(payload))
+    calculation = payload.get("calculation", {})
+    source = payload.get("source", {})
+    context = payload.get("context", {})
+    if not isinstance(calculation, Mapping):
+        calculation = {}
+    if not isinstance(source, Mapping):
+        source = {}
+    if not isinstance(context, Mapping):
+        context = {}
+
+    calculation_id = calculation.get("calculation_id")
+    if not isinstance(calculation_id, str) or not calculation_id.strip():
+        calculation_id = sha256_json(dict(payload))
+
+    provenance = context.get("provenance", [])
+    if not isinstance(provenance, list):
+        provenance = []
+
+    return CycleTrace(
+        cycle_id=calculation_id,
+        status=str(report.get("status", "FAIL")),
+        stage_trace=("VITA_INTAKE", "DETERMINISTIC_VALIDATION"),
+        verification={
+            "status": "UNVERIFIED",
+            "reason": "VITA provenance references are not independent evidence verification.",
+            "source_system": source.get("system"),
+        },
+        decision={
+            "status": report.get("status", "FAIL"),
+            "findings": tuple(report.get("findings", [])),
+            "engineering_approval": False,
+            "authorization": "NOT_GRANTED",
+        },
+        agency={
+            "decision": "NOT_GRANTED",
+            "human_approval_required": True,
+        },
+        provenance={
+            "source": dict(source),
+            "input_hash": calculation.get("input_hash"),
+            "result_hash": calculation.get("result_hash"),
+            "references": tuple(provenance),
+        },
+    )
+
+
 __all__ = [
     "CONTRACT_SCHEMA_VERSION",
     "RULESET_VERSION",
@@ -255,4 +309,5 @@ __all__ = [
     "sha256_json",
     "build_vita_contract",
     "evaluate_vita_contract",
+    "build_vita_cycle_trace",
 ]
