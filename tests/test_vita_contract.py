@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from copy import deepcopy
+import hashlib
 
 import pytest
 
@@ -8,6 +8,7 @@ from anne.integrations.vita_contract import (
     ContractError,
     build_vita_contract,
     evaluate_vita_contract,
+    sha256_json,
 )
 
 
@@ -55,12 +56,10 @@ def test_preliminary_estimate_is_never_engineering_approved() -> None:
     payload = make_contract()
     payload["calculation"]["result"]["status"] = "PRELIMINARY_ESTIMATE"
     payload["calculation"]["result"]["requires_engineering_review"] = True
-    payload["calculation"]["result_hash"] = __import__(
-        "anne.integrations.vita_contract", fromlist=["sha256_json"]
-    ).sha256_json(payload["calculation"]["result"])
-    payload["calculation"]["calculation_id"] = __import__(
-        "hashlib"
-    ).sha256(
+    payload["calculation"]["result_hash"] = sha256_json(
+        payload["calculation"]["result"]
+    )
+    payload["calculation"]["calculation_id"] = hashlib.sha256(
         f'{payload["calculation"]["input_hash"]}:{payload["calculation"]["result_hash"]}'.encode("ascii")
     ).hexdigest()
     report = evaluate_vita_contract(payload)
