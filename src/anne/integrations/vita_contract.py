@@ -160,9 +160,13 @@ def evaluate_vita_contract(payload: Mapping[str, Any]) -> dict[str, Any]:
             if source.get("system") != SOURCE_SYSTEM:
                 finding("UNEXPECTED_SOURCE", "ERROR",
                         "Source system must be VITA_ENGINE.")
-            if not isinstance(calculation.get("input_snapshot"), Mapping) or not calculation.get("input_snapshot"):
-                finding("INPUT_SNAPSHOT_MISSING", "ERROR",
-                        "A non-empty input snapshot is required.")
+            input_snapshot = calculation.get("input_snapshot")
+            if not isinstance(input_snapshot, Mapping) or not input_snapshot:
+                finding(
+                    "INPUT_SNAPSHOT_MISSING",
+                    "ERROR",
+                    "A non-empty input snapshot is required.",
+                )
             if not isinstance(calculation.get("result"), Mapping) or not calculation.get("result"):
                 finding("RESULT_MISSING", "ERROR",
                         "A non-empty original VITA result is required.")
@@ -217,8 +221,11 @@ def evaluate_vita_contract(payload: Mapping[str, Any]) -> dict[str, Any]:
             result = calculation.get("result", {})
             result_status = str(result.get("status", "")).upper()
             if result_status == "PRELIMINARY_ESTIMATE":
-                finding("PRELIMINARY_RESULT", "WARNING",
-                        "VITA marks this result as preliminary; it cannot be certified as final design.")
+                finding(
+                    "PRELIMINARY_RESULT",
+                    "WARNING",
+                    "VITA marks this result as preliminary; it cannot be certified as final design.",
+                )
             elif not result_status:
                 finding("RESULT_STATUS_MISSING", "WARNING",
                         "Original VITA result has no explicit status.")
