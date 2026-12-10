@@ -224,7 +224,8 @@ def evaluate_vita_contract(payload: Mapping[str, Any]) -> dict[str, Any]:
                 finding(
                     "PRELIMINARY_RESULT",
                     "WARNING",
-                    "VITA marks this result as preliminary; it cannot be certified as final design.",
+                    "VITA marks this result as preliminary; "
+                    "it cannot be certified as final design.",
                 )
             elif not result_status:
                 finding("RESULT_STATUS_MISSING", "WARNING",
