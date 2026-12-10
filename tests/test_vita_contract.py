@@ -7,6 +7,7 @@ import pytest
 from anne.integrations.vita_contract import (
     ContractError,
     build_vita_contract,
+    build_vita_cycle_trace,
     evaluate_vita_contract,
     sha256_json,
 )
@@ -98,3 +99,15 @@ def test_report_never_grants_action_authority() -> None:
     report = evaluate_vita_contract(make_contract())
     assert report["authorization"] == "NOT_GRANTED"
     assert report["engineering_approval"] is False
+
+
+
+def test_evaluation_is_written_to_existing_cycle_trace_without_claiming_verification() -> None:
+    payload = make_contract()
+    report = evaluate_vita_contract(payload)
+    trace = build_vita_cycle_trace(payload, report)
+    assert trace.cycle_id == payload["calculation"]["calculation_id"]
+    assert trace.verification["status"] == "UNVERIFIED"
+    assert trace.decision["engineering_approval"] is False
+    assert trace.agency["decision"] == "NOT_GRANTED"
+    assert "DETERMINISTIC_VALIDATION" in trace.stage_trace
