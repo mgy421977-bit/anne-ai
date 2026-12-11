@@ -1,4 +1,5 @@
 """Interactive text-first ANNE client."""
+
 from __future__ import annotations
 
 from typing import cast
@@ -8,6 +9,7 @@ from anne.response_surface import ResponseComposer
 from anne.text_client import MitosTextThinker
 
 EXIT_WORDS = {"quit", "exit", "stop", "çık", "çıkış", "kapat", "dur"}
+YES_WORDS = {"e", "evet", "yes", "y", "onaylıyorum", "onayla"}
 
 
 class LocalTextThinker:
@@ -38,6 +40,13 @@ def main() -> None:
             return
         try:
             response = thinker.respond(question)
+            if response.confirmation_required:
+                print(f"ANNE > {response.text}")
+                approval = input("SEN (onay) > ").strip().casefold()
+                if approval not in YES_WORDS:
+                    print("ANNE > Web araştırması başlatılmadı.\n")
+                    continue
+                response = thinker.respond(question, research_approved=True)
             print(f"ANNE > {response.text}\n")
         except Exception as exc:  # noqa: BLE001 - keep interactive client alive
             print(f"ANNE > İşlemi tamamlayamadım: {type(exc).__name__}: {exc}\n")

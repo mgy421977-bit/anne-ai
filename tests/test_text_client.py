@@ -41,8 +41,12 @@ def test_plain_text_stays_local() -> None:
 
 def test_research_text_returns_answer_and_sources() -> None:
     local = FakeLocalThinker()
-    response = MitosTextThinker(local, FakeResearcher()).respond(
-        "2026 güncel GES desteklerini araştır"
+    thinker = MitosTextThinker(local, FakeResearcher())
+    pending = thinker.respond("2026 güncel GES desteklerini araştır")
+    assert pending.confirmation_required
+    response = thinker.respond(
+        "2026 güncel GES desteklerini araştır",
+        research_approved=True,
     )
     assert response.researched
     assert "Verified current result" in response.text

@@ -1,4 +1,5 @@
 """Text-first ANNE client for computers and future mobile frontends."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ class TextResponse:
     text: str
     researched: bool = False
     sources: tuple[str, ...] = ()
+    confirmation_required: bool = False
 
 
 @dataclass
@@ -48,9 +50,15 @@ class MitosTextThinker:
         lowered = text.casefold()
         return any(marker in lowered for marker in cls._RESEARCH_MARKERS)
 
-    def respond(self, text: str) -> TextResponse:
+    def respond(self, text: str, *, research_approved: bool = False) -> TextResponse:
         if not self.needs_research(text):
             return TextResponse(self.local_thinker.think(text))
+        if not research_approved:
+            return TextResponse(
+                "Bu soru güncel veya detaylı MİTOS araştırması gerektiriyor. "
+                "İzinli web araştırmasını başlatmamı onaylıyor musunuz?",
+                confirmation_required=True,
+            )
         assert self.researcher is not None
         evidence = self.researcher.research(text)
         answer = self.researcher.answer(text, evidence)
@@ -59,14 +67,10 @@ class MitosTextThinker:
                 "Güvenilir bir web kanıtı bulamadım; bu soruyu kesin yanıtlamıyorum.",
                 researched=True,
             )
-        sources = tuple(
-            item.provenance
-            for item in evidence[:3]
-            if item.provenance
+        sources = tuple(item.provenance for item in evidence[:3] if item.provenance)
+        source_text = (
+            "\n\nKaynaklar:\n" + "\n".join(f"- {url}" for url in sources) if sources else ""
         )
-        source_text = "\n\nKaynaklar:\n" + "\n".join(
-            f"- {url}" for url in sources
-        ) if sources else ""
         return TextResponse(f"{answer}{source_text}", True, sources)
 
     def think(self, text: str) -> str:

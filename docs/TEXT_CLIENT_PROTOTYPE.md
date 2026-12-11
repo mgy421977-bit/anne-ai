@@ -12,9 +12,19 @@ PYTHONPATH=src python -m anne.text_cli
 ## Yönlendirme
 
 - Basit sorular: mevcut yerel `DecisionLoop` ve `ResponseComposer`.
-- Güncel bilgi, araştırma, kaynak, mevzuat ve karşılaştırma soruları: MİTOS’un bounded `WebResearcher` akışı.
+- Güncel bilgi, araştırma, kaynak, mevzuat ve karşılaştırma soruları: önce kullanıcı onayı, ardından MİTOS’un bounded `WebResearcher` akışı.
 - Araştırma yanıtı: kanıt metni ve en fazla üç kaynak URL’si.
 - Kanıt yetersizse: kesin cevap yerine belirsizlik mesajı.
+
+Örnek onay akışı:
+
+```text
+ANNE > Bu soru güncel veya detaylı MİTOS araştırması gerektiriyor. İzinli web araştırmasını başlatmamı onaylıyor musunuz?
+SEN (onay) > evet
+ANNE > ... kaynaklı araştırma sonucu ...
+```
+
+`evet`, `e`, `yes`, `onayla` veya `onaylıyorum` dışında bir yanıt verilirse web araştırması başlatılmaz.
 
 Web araştırması ANNE’nin hafıza katmanına otomatik L1 kayıt yazmaz. Bulgular, mevcut evidence ve doğrulama akışlarından geçirilmeden kalıcı gerçek olarak mühürlenmemelidir.
 
