@@ -52,6 +52,7 @@ class TextResponse:
     sources: tuple[str, ...] = ()
     confirmation_required: bool = False
     consent_request: bool = False
+    deep_research: bool = False
 
 
 @dataclass
@@ -63,6 +64,8 @@ class MitosTextThinker:
     consent_store: ResearchConsentStore | None = None
 
     _RESEARCH_MARKERS = (
+        "öğren",
+        "literatür",
         "araştır",
         "güncel",
         "kaynak",
@@ -85,6 +88,11 @@ class MitosTextThinker:
         lowered = text.casefold()
         return any(marker in lowered for marker in cls._RESEARCH_MARKERS)
 
+    @classmethod
+    def is_learning_request(cls, text: str) -> bool:
+        lowered = text.casefold()
+        return "öğren" in lowered or "literatür" in lowered
+
     def has_research_consent(self) -> bool:
         assert self.consent_store is not None
         return self.consent_store.is_allowed()
@@ -99,10 +107,17 @@ class MitosTextThinker:
 
     def respond(self, text: str, *, research_approved: bool = False) -> TextResponse:
         if not self.has_research_consent() and not research_approved:
+            message = (
+                "Bu istek konu hakkındaki kapsamlı literatür araştırmasını gerektiriyor. "
+                "MİTOS’un izinli internet araştırmasını başlatmamı onaylıyor musunuz?"
+                if self.is_learning_request(text)
+                else "MİTOS araştırması için internet kullanımını onaylıyor musunuz?"
+            )
             return TextResponse(
-                "MİTOS araştırması için internet kullanımını onaylıyor musunuz?",
+                message,
                 confirmation_required=True,
                 consent_request=True,
+                deep_research=self.is_learning_request(text),
             )
         if research_approved:
             self.grant_research_consent()
@@ -115,12 +130,18 @@ class MitosTextThinker:
             return TextResponse(
                 "Güvenilir bir web kanıtı bulamadım; bu soruyu kesin yanıtlamıyorum.",
                 researched=True,
+                deep_research=self.is_learning_request(text),
             )
         sources = tuple(item.provenance for item in evidence[:3] if item.provenance)
         source_text = (
             "\n\nKaynaklar:\n" + "\n".join(f"- {url}" for url in sources) if sources else ""
         )
-        return TextResponse(f"{answer}{source_text}", True, sources)
+        return TextResponse(
+            f"{answer}{source_text}",
+            True,
+            sources,
+            deep_research=self.is_learning_request(text),
+        )
 
     def think(self, text: str) -> str:
         """Compatibility method for text UI adapters."""

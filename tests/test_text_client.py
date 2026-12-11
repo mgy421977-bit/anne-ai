@@ -73,3 +73,15 @@ def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> Non
     assert response.sources == ("https://example.test/source",)
     assert researcher.calls == 1
     assert local.calls == 0
+
+
+def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        FakeResearcher(),
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond("Matematikte kaos teorisini öğren")
+    assert response.confirmation_required
+    assert response.deep_research
+    assert "kapsamlı literatür" in response.text
