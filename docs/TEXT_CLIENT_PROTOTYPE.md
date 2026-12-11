@@ -1,0 +1,30 @@
+# ANNE Yazılı Prototip
+
+Bu prototipte ses katmanı kullanılmaz. ANNE, bilgisayarda terminal üzerinden yazılı sohbet eder; gelecekte telefon uygulaması aynı `MitosTextThinker` sözleşmesine bağlanabilir.
+
+## Çalıştırma
+
+```bash
+pip install -e ".[research]"
+PYTHONPATH=src python -m anne.text_cli
+```
+
+## Yönlendirme
+
+- Basit sorular: mevcut yerel `DecisionLoop` ve `ResponseComposer`.
+- Güncel bilgi, araştırma, kaynak, mevzuat ve karşılaştırma soruları: MİTOS’un bounded `WebResearcher` akışı.
+- Araştırma yanıtı: kanıt metni ve en fazla üç kaynak URL’si.
+- Kanıt yetersizse: kesin cevap yerine belirsizlik mesajı.
+
+Web araştırması ANNE’nin hafıza katmanına otomatik L1 kayıt yazmaz. Bulgular, mevcut evidence ve doğrulama akışlarından geçirilmeden kalıcı gerçek olarak mühürlenmemelidir.
+
+## Telefon hazırlığı
+
+Telefon için native arayüz henüz bu prototipin parçası değildir. Mobil uygulama veya web istemcisi, terminal yerine şu tek metin sözleşmesine bağlanmalıdır:
+
+```python
+response = thinker.respond(user_text)
+# response.text, response.researched, response.sources
+```
+
+Bu sayede bilgisayar ve telefon aynı yönlendirme, kaynak ve belirsizlik davranışını kullanır.
