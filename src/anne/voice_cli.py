@@ -8,6 +8,7 @@ from __future__ import annotations  # noqa: I001
 
 from anne.core.decision_loop import DecisionLoop
 from anne.voice import AnneThinker, Pyttsx3Speaker, SpeechRecognitionHearer
+from anne.voice_research import MitosVoiceThinker
 
 
 EXIT_WORDS = {"quit", "exit", "stop", "çık", "çıkış", "kapat", "dur"}
@@ -16,7 +17,7 @@ EXIT_WORDS = {"quit", "exit", "stop", "çık", "çıkış", "kapat", "dur"}
 def main() -> None:
     """Run a bounded interactive HEAR → THINK → SPEAK session."""
     hearer = SpeechRecognitionHearer(timeout=8.0, phrase_time_limit=12.0)
-    thinker = AnneThinker(DecisionLoop())
+    thinker = MitosVoiceThinker(AnneThinker(DecisionLoop()))
     speaker = Pyttsx3Speaker()
 
     print("ANNE VOICE")
