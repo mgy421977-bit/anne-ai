@@ -16,15 +16,15 @@ PYTHONPATH=src python -m anne.text_cli
 - Araştırma yanıtı: kanıt metni ve en fazla üç kaynak URL’si.
 - Kanıt yetersizse: kesin cevap yerine belirsizlik mesajı.
 
-Örnek onay akışı:
+İlk yazılı oturumda ANNE, basit bir selamlaşmada bile internet araştırması tercihini sorar:
 
 ```text
 ANNE > Bu soru güncel veya detaylı MİTOS araştırması gerektiriyor. İzinli web araştırmasını başlatmamı onaylıyor musunuz?
 SEN (onay) > evet
-ANNE > ... kaynaklı araştırma sonucu ...
+ANNE > Merhaba. (veya sorunun yerel yanıtı)
 ```
 
-`evet`, `e`, `yes`, `onayla` veya `onaylıyorum` dışında bir yanıt verilirse web araştırması başlatılmaz.
+Onay, yerel `anne_preferences.json` dosyasına kaydedilir. Sonraki sorularda ANNE tekrar sormaz; basit soruları yerelde yanıtlar, araştırma gerektirenleri MİTOS’a gönderir. `evet`, `e`, `yes`, `onayla` veya `onaylıyorum` dışında bir yanıt verilirse internet araştırması izni verilmez.
 
 Web araştırması ANNE’nin hafıza katmanına otomatik L1 kayıt yazmaz. Bulgular, mevcut evidence ve doğrulama akışlarından geçirilmeden kalıcı gerçek olarak mühürlenmemelidir.
 

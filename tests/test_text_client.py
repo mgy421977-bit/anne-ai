@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from anne.learning.evidence import EvidenceItem
-from anne.text_client import MitosTextThinker
+from anne.text_client import MitosTextThinker, ResearchConsentStore
 
 
 @dataclass
@@ -16,7 +16,11 @@ class FakeLocalThinker:
 
 
 class FakeResearcher:
+    def __init__(self) -> None:
+        self.calls = 0
+
     def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
         return [
             EvidenceItem(
                 source="Official source",
@@ -31,24 +35,41 @@ class FakeResearcher:
         return "Verified current result"
 
 
-def test_plain_text_stays_local() -> None:
+def test_first_text_requires_consent_then_learns_it(tmp_path) -> None:
     local = FakeLocalThinker()
-    response = MitosTextThinker(local, FakeResearcher()).respond("Merhaba ANNE")
+    thinker = MitosTextThinker(
+        local,
+        FakeResearcher(),
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    pending = thinker.respond("Merhaba ANNE")
+    assert pending.consent_request
+    assert not thinker.has_research_consent()
+    response = thinker.respond("Merhaba ANNE", research_approved=True)
     assert response.text == "local:Merhaba ANNE"
-    assert not response.researched
-    assert local.calls == 1
+    assert thinker.has_research_consent()
 
 
-def test_research_text_returns_answer_and_sources() -> None:
+def test_learned_consent_allows_simple_local_text_without_prompt(tmp_path) -> None:
     local = FakeLocalThinker()
-    thinker = MitosTextThinker(local, FakeResearcher())
-    pending = thinker.respond("2026 güncel GES desteklerini araştır")
-    assert pending.confirmation_required
+    store = ResearchConsentStore(tmp_path / "preferences.json")
+    store.set_allowed(True)
+    response = MitosTextThinker(local, FakeResearcher(), store).respond("GES nedir?")
+    assert response.text == "local:GES nedir?"
+    assert not response.confirmation_required
+
+
+def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> None:
+    local = FakeLocalThinker()
+    researcher = FakeResearcher()
+    store = ResearchConsentStore(tmp_path / "preferences.json")
+    thinker = MitosTextThinker(local, researcher, store)
     response = thinker.respond(
-        "2026 güncel GES desteklerini araştır",
+        "Türkiye'de 2026 GES desteklerini araştır",
         research_approved=True,
     )
     assert response.researched
     assert "Verified current result" in response.text
     assert response.sources == ("https://example.test/source",)
+    assert researcher.calls == 1
     assert local.calls == 0

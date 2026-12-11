@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from anne.learning.web_research import WebResearcher
@@ -10,6 +12,35 @@ from anne.learning.web_research import WebResearcher
 
 class TextThinker(Protocol):
     def think(self, text: str) -> str: ...
+
+
+class ResearchConsentStore:
+    """Small local opt-in store for the user's MİTOS internet preference."""
+
+    def __init__(self, path: str | Path = "anne_preferences.json") -> None:
+        self.path = Path(path)
+
+    def is_allowed(self) -> bool:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, OSError, json.JSONDecodeError):
+            return False
+        return bool(data.get("mitos_internet_research_allowed", False))
+
+    def set_allowed(self, allowed: bool) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(
+                {"mitos_internet_research_allowed": allowed},
+                ensure_ascii=False,
+                sort_keys=True,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(self.path)
 
 
 @dataclass
@@ -20,14 +51,16 @@ class TextResponse:
     researched: bool = False
     sources: tuple[str, ...] = ()
     confirmation_required: bool = False
+    consent_request: bool = False
 
 
 @dataclass
 class MitosTextThinker:
-    """Route ordinary text locally and current/research questions to MİTOS."""
+    """Route text locally and use a persisted opt-in for MİTOS research."""
 
     local_thinker: TextThinker
     researcher: WebResearcher | None = None
+    consent_store: ResearchConsentStore | None = None
 
     _RESEARCH_MARKERS = (
         "araştır",
@@ -44,21 +77,37 @@ class MitosTextThinker:
     def __post_init__(self) -> None:
         if self.researcher is None:
             self.researcher = WebResearcher()
+        if self.consent_store is None:
+            self.consent_store = ResearchConsentStore()
 
     @classmethod
     def needs_research(cls, text: str) -> bool:
         lowered = text.casefold()
         return any(marker in lowered for marker in cls._RESEARCH_MARKERS)
 
+    def has_research_consent(self) -> bool:
+        assert self.consent_store is not None
+        return self.consent_store.is_allowed()
+
+    def grant_research_consent(self) -> None:
+        assert self.consent_store is not None
+        self.consent_store.set_allowed(True)
+
+    def revoke_research_consent(self) -> None:
+        assert self.consent_store is not None
+        self.consent_store.set_allowed(False)
+
     def respond(self, text: str, *, research_approved: bool = False) -> TextResponse:
+        if not self.has_research_consent() and not research_approved:
+            return TextResponse(
+                "MİTOS araştırması için internet kullanımını onaylıyor musunuz?",
+                confirmation_required=True,
+                consent_request=True,
+            )
+        if research_approved:
+            self.grant_research_consent()
         if not self.needs_research(text):
             return TextResponse(self.local_thinker.think(text))
-        if not research_approved:
-            return TextResponse(
-                "Bu soru güncel veya detaylı MİTOS araştırması gerektiriyor. "
-                "İzinli web araştırmasını başlatmamı onaylıyor musunuz?",
-                confirmation_required=True,
-            )
         assert self.researcher is not None
         evidence = self.researcher.research(text)
         answer = self.researcher.answer(text, evidence)
@@ -78,4 +127,4 @@ class MitosTextThinker:
         return self.respond(text).text
 
 
-__all__ = ["MitosTextThinker", "TextResponse", "TextThinker"]
+__all__ = ["MitosTextThinker", "ResearchConsentStore", "TextResponse", "TextThinker"]
