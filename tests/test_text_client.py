@@ -36,6 +36,21 @@ class FakeResearcher:
         return "Verified current result"
 
 
+class MultiSourceResearcher(FakeResearcher):
+    def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
+        return [
+            EvidenceItem(
+                source=f"Source {index}",
+                claim="Verified current result",
+                kind="web",
+                provenance=f"https://source-{index}.test/result",
+                confidence=0.9,
+            )
+            for index in (1, 2, 3)
+        ]
+
+
 def test_first_text_requires_consent_then_learns_it(tmp_path) -> None:
     local = FakeLocalThinker()
     thinker = MitosTextThinker(
@@ -105,6 +120,18 @@ def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
     cached = thinker.respond(question)
     assert researcher.calls == 1
     assert "Önceki FHM L3 araştırmasından" in cached.text
+
+
+def test_independent_evidence_promotes_research_to_l2(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        MultiSourceResearcher(),
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    response = thinker.respond("Matematik literatürünü araştır", research_approved=True)
+    assert response.memory_tier == "L2"
 
 
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:

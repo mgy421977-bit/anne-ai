@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -56,6 +57,7 @@ class TextResponse:
     consent_request: bool = False
     deep_research: bool = False
     memory_record_id: str | None = None
+    memory_tier: str | None = None
 
 
 @dataclass
@@ -118,7 +120,7 @@ class MitosTextThinker:
             source = str(getattr(item, "source", "web"))
             claim = str(getattr(item, "claim", ""))
             provenance = str(getattr(item, "provenance", ""))
-            retrieved_at = str(getattr(item, "retrieved_at", ""))
+            retrieved_at = str(getattr(item, "retrieved_at", "")) or datetime.now(UTC).isoformat()
             confidence = float(getattr(item, "confidence", 0.0))
             source_id = hashlib.sha256(f"{provenance}|{claim}".encode()).hexdigest()[:24]
             memory_evidence.append(
@@ -208,6 +210,10 @@ class MitosTextThinker:
                 deep_research=self.is_learning_request(text),
             )
         record_id = self._store_research(text, answer, evidence)
+        memory_tier = None
+        if record_id is not None and self.memory is not None:
+            self.memory.evaluate_promotion_l2(record_id)
+            memory_tier = self.memory._row(record_id)["memory_tier"]
         sources = tuple(item.provenance for item in evidence[:3] if item.provenance)
         source_text = (
             "\n\nKaynaklar:\n" + "\n".join(f"- {url}" for url in sources) if sources else ""
@@ -218,6 +224,7 @@ class MitosTextThinker:
             sources,
             deep_research=self.is_learning_request(text),
             memory_record_id=record_id,
+            memory_tier=memory_tier,
         )
 
     def think(self, text: str) -> str:

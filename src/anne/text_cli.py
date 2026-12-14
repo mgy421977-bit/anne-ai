@@ -49,7 +49,7 @@ def main() -> None:
                     continue
                 response = thinker.respond(question, research_approved=True)
             suffix = (
-                f"\n[FHM L3 kaydı: {response.memory_record_id}]"
+                f"\n[FHM {response.memory_tier or 'L3'} kaydı: {response.memory_record_id}]"
                 if response.memory_record_id
                 else ""
             )
