@@ -91,6 +91,22 @@ def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
     assert row["payload"]["question"] == "2026 GES desteklerini araştır"
 
 
+def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    question = "2026 GES desteklerini araştır"
+    thinker.respond(question, research_approved=True)
+    cached = thinker.respond(question)
+    assert researcher.calls == 1
+    assert "Önceki FHM L3 araştırmasından" in cached.text
+
+
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:
     thinker = MitosTextThinker(
         FakeLocalThinker(),

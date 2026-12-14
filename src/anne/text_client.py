@@ -145,6 +145,38 @@ class MitosTextThinker:
             ),
         )
 
+    @staticmethod
+    def _research_key(question: str) -> str:
+        return hashlib.sha256(question.strip().casefold().encode()).hexdigest()[:32]
+
+    def _cached_response(self, question: str) -> TextResponse | None:
+        if self.memory is None:
+            return None
+        result = self.memory.query_fractal("web_research", self._research_key(question))
+        if not result.records or not result.freshness or result.conflicts:
+            return None
+        record = result.records[0]
+        payload = record.get("payload", {})
+        answer = str(payload.get("answer", "")).strip()
+        if not answer:
+            return None
+        evidence = payload.get("evidence", [])
+        sources = tuple(
+            str(item.get("provenance", ""))
+            for item in evidence
+            if isinstance(item, dict) and item.get("provenance")
+        )
+        source_text = (
+            "\n\nKaynaklar:\n" + "\n".join(f"- {url}" for url in sources[:3]) if sources else ""
+        )
+        return TextResponse(
+            f"{answer}{source_text}\n\n[Önceki FHM L3 araştırmasından]",
+            researched=True,
+            sources=sources[:3],
+            deep_research=self.is_learning_request(question),
+            memory_record_id=str(record["record_id"]),
+        )
+
     def respond(self, text: str, *, research_approved: bool = False) -> TextResponse:
         if not self.has_research_consent() and not research_approved:
             message = (
@@ -163,6 +195,9 @@ class MitosTextThinker:
             self.grant_research_consent()
         if not self.needs_research(text):
             return TextResponse(self.local_thinker.think(text))
+        cached = self._cached_response(text)
+        if cached is not None:
+            return cached
         assert self.researcher is not None
         evidence = self.researcher.research(text)
         answer = self.researcher.answer(text, evidence)
