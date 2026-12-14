@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from anne.learning.web_research import WebResearcher
+from anne.memory.fractal_memory import FractalMemoryEngine
 
 
 class TextThinker(Protocol):
@@ -53,6 +55,7 @@ class TextResponse:
     confirmation_required: bool = False
     consent_request: bool = False
     deep_research: bool = False
+    memory_record_id: str | None = None
 
 
 @dataclass
@@ -62,6 +65,7 @@ class MitosTextThinker:
     local_thinker: TextThinker
     researcher: WebResearcher | None = None
     consent_store: ResearchConsentStore | None = None
+    memory: FractalMemoryEngine | None = None
 
     _RESEARCH_MARKERS = (
         "öğren",
@@ -105,6 +109,42 @@ class MitosTextThinker:
         assert self.consent_store is not None
         self.consent_store.set_allowed(False)
 
+    def _store_research(self, question: str, answer: str, evidence: list[object]) -> str | None:
+        if self.memory is None or not evidence:
+            return None
+        memory_evidence = []
+        evidence_payload = []
+        for item in evidence:
+            source = str(getattr(item, "source", "web"))
+            claim = str(getattr(item, "claim", ""))
+            provenance = str(getattr(item, "provenance", ""))
+            retrieved_at = str(getattr(item, "retrieved_at", ""))
+            confidence = float(getattr(item, "confidence", 0.0))
+            source_id = hashlib.sha256(f"{provenance}|{claim}".encode()).hexdigest()[:24]
+            memory_evidence.append(
+                {
+                    "source_id": source_id,
+                    "source_type": "SECONDARY_WEB",
+                    "independence_group": provenance.split("/")[2]
+                    if "://" in provenance
+                    else source,
+                    "evidence_kind": "WEB_RESEARCH",
+                    "confidence": confidence,
+                    "provenance": provenance or source,
+                    "retrieved_at": retrieved_at,
+                }
+            )
+            evidence_payload.append({"source": source, "claim": claim, "provenance": provenance})
+        return cast(
+            str,
+            self.memory.ingest_l3(
+                "web_research",
+                hashlib.sha256(question.strip().casefold().encode()).hexdigest()[:32],
+                {"question": question, "answer": answer, "evidence": evidence_payload},
+                memory_evidence,
+            ),
+        )
+
     def respond(self, text: str, *, research_approved: bool = False) -> TextResponse:
         if not self.has_research_consent() and not research_approved:
             message = (
@@ -132,6 +172,7 @@ class MitosTextThinker:
                 researched=True,
                 deep_research=self.is_learning_request(text),
             )
+        record_id = self._store_research(text, answer, evidence)
         sources = tuple(item.provenance for item in evidence[:3] if item.provenance)
         source_text = (
             "\n\nKaynaklar:\n" + "\n".join(f"- {url}" for url in sources) if sources else ""
@@ -141,6 +182,7 @@ class MitosTextThinker:
             True,
             sources,
             deep_research=self.is_learning_request(text),
+            memory_record_id=record_id,
         )
 
     def think(self, text: str) -> str:

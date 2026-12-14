@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import cast
 
 from anne.core.decision_loop import DecisionLoop
+from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.response_surface import ResponseComposer
 from anne.text_client import MitosTextThinker
 
@@ -23,7 +24,7 @@ class LocalTextThinker:
 
 def main() -> None:
     """Run a local text session with bounded MİTOS research routing."""
-    thinker = MitosTextThinker(LocalTextThinker())
+    thinker = MitosTextThinker(LocalTextThinker(), memory=FractalMemoryEngine("anne_fhm.db"))
     print("ANNE AI — Yazılı Prototip")
     print("Basit sorular yerelde, güncel/araştırma soruları MİTOS ile web’de işlenir.")
     print("Çıkmak için 'çık' yazın.\n")
@@ -47,7 +48,12 @@ def main() -> None:
                     print("ANNE > Web araştırması başlatılmadı.\n")
                     continue
                 response = thinker.respond(question, research_approved=True)
-            print(f"ANNE > {response.text}\n")
+            suffix = (
+                f"\n[FHM L3 kaydı: {response.memory_record_id}]"
+                if response.memory_record_id
+                else ""
+            )
+            print(f"ANNE > {response.text}{suffix}\n")
         except Exception as exc:  # noqa: BLE001 - keep interactive client alive
             print(f"ANNE > İşlemi tamamlayamadım: {type(exc).__name__}: {exc}\n")
 

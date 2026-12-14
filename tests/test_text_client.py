@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from anne.learning.evidence import EvidenceItem
+from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.text_client import MitosTextThinker, ResearchConsentStore
 
 
@@ -73,6 +74,21 @@ def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> Non
     assert response.sources == ("https://example.test/source",)
     assert researcher.calls == 1
     assert local.calls == 0
+
+
+def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        FakeResearcher(),
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    response = thinker.respond("2026 GES desteklerini araştır", research_approved=True)
+    assert response.memory_record_id is not None
+    row = memory._row(response.memory_record_id)
+    assert row["memory_tier"] == "L3"
+    assert row["payload"]["question"] == "2026 GES desteklerini araştır"
 
 
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:

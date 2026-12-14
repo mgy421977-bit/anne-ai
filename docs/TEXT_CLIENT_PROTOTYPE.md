@@ -16,6 +16,7 @@ PYTHONPATH=src python -m anne.text_cli
 - `Öğren` komutu konu bağımsızdır; matematik, fizik, mühendislik, ekonomi veya başka bir konu aynı araştırma sözleşmesini kullanır.
 - Araştırma yanıtı: kanıt metni ve en fazla üç kaynak URL’si.
 - Kanıt yetersizse: kesin cevap yerine belirsizlik mesajı.
+- Kanıtlı araştırma sonucu yerel SQLite içindeki FHM L3 katmanına kaydedilir.
 
 İlk yazılı oturumda ANNE, basit bir selamlaşmada bile internet araştırması tercihini sorar:
 
