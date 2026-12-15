@@ -105,7 +105,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 
 - The canonical cognitive runtime uses `FractalMemory` only. L1/L2/L3 evidence memory and project/session memory are implemented but not connected to its BAK/research/re-evaluation path.
 - The agent interaction archive, episodic decision memory, evidence-tier memory, and project/session context are separate stores with no single lifecycle/retrieval coordinator.
-- FHM v2 `query_fractal()` computes freshness from the selected record's `updated_at`, while L2 promotion and seal-candidate checks use each evidence row's `retrieved_at`. Sealing/promotion updates record timestamps, so query freshness can remain true after the underlying evidence has exceeded its domain TTL. This is a code-backed inconsistency.
+- FHM v2 `query_fractal()` originally computed freshness from the selected record's `updated_at`, while L2 promotion and seal-candidate checks use each evidence row's `retrieved_at`. Sealing/promotion updates record timestamps, so query freshness could remain true after underlying evidence exceeded its domain TTL. A correction is now in the working branch: query freshness is calculated from all evidence retrieval timestamps (or record creation time when no evidence exists). A regression test covers stale evidence after sealing.
 - FHM v2 hashes payload identity without evidence. When an identical domain/key/payload is ingested again, `ingest_l3()` returns the existing record before inserting any newly supplied evidence. If sources arrive across separate calls, later independent evidence is not accumulated. Intended batch-only versus incremental-ingestion semantics need a regression test and explicit decision.
 - `GitHubMemory` applies credential redaction but does not call the FHM PII sanitizer; retention and personal-data handling should be checked before treating it as a general-purpose memory store.
 - Historical decisions are correctly marked as context-only in the decision trace; memory is not treated as factual verification or action authority.
@@ -120,7 +120,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 6. Preserve the invariant **MEMORY ≠ EVIDENCE ≠ VERIFICATION ≠ AUTHORITY** and verify project/session isolation and redaction through the integrated path.
 7. Run focused memory tests, full regression suite, and CI.
 
-**Item 2 exit criterion:** the canonical runtime must be able to retrieve and persist the intended memory layers through explicit, testable routing; evidence freshness and ingestion semantics must be correct; project/session and interaction stores must not silently conflict or become factual authority. No code changes have been made for item 2 yet; this is the audit and test plan.
+**Item 2 exit criterion:** the canonical runtime must be able to retrieve and persist the intended memory layers through explicit, testable routing; evidence freshness and ingestion semantics must be correct; project/session and interaction stores must not silently conflict or become factual authority. The evidence-freshness correction and regression test are in the working branch; runtime layer integration and evidence-ingestion semantics remain open.
 
 ## CI evidence
 
