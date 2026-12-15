@@ -96,6 +96,6 @@ def test_normal_specific_request_still_reaches_mitos(tmp_path):
 
     assert result.state is not None
     assert result.stage_trace[:7] == (
-        "FAIL_FAST", "DUY", "BAK", "AMBIGUITY", "GÖR", "MITOS", "SELECT"
+        "FAIL_FAST", "DUY", "BAK", "AMBIGUITY", "MITOS", "SELECT", "GÖR"
     )
     assert result.selection is not None
