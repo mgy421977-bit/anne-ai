@@ -51,9 +51,9 @@ def test_cognitive_orchestrator_keeps_ambiguity_and_mitos_selection_before_anla(
         "DUY",
         "BAK",
         "AMBIGUITY",
-        "GÖR",
         "MITOS",
         "SELECT",
+        "GÖR",
     )
     assert result.selection is not None
     assert result.selection.candidate is not None
@@ -81,10 +81,10 @@ def test_cognitive_orchestrator_rejected_selection_cannot_reach_anla_or_yap(
         "DUY",
         "BAK",
         "AMBIGUITY",
-        "GÖR",
         "MITOS",
         "SELECT",
     )
+    assert "GÖR" not in result.stage_trace
     assert "ANLA" not in result.stage_trace
     assert "YAP" not in result.stage_trace
 
