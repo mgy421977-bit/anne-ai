@@ -167,7 +167,9 @@ class CognitiveOrchestrator:
 
     @staticmethod
     def _base_trace() -> list[str]:
-        return ["FAIL_FAST", "DUY", "BAK", "AMBIGUITY", "GÖR", "MITOS", "SELECT"]
+        # Record only stages that have actually executed. Subsequent stages
+        # are appended at their call sites so early exits cannot fabricate them.
+        return ["FAIL_FAST"]
 
     @staticmethod
     def _learning_signal(
@@ -282,19 +284,21 @@ class CognitiveOrchestrator:
                         lineage=tuple(lineage),
                         stop_reason="fail_fast",
                     )
-                trace.extend(["DUY", "BAK", "AMBIGUITY", "GÖR", "MITOS", "SELECT"])
             state = self.pipeline.duy(current_question, people)
+            trace.append("DUY")
             evidence_required = evidence_required or state.requires_evidence
             authority_required = authority_required or state.authority_check_required
             state.requires_evidence = evidence_required
             state.requires_authority_check = authority_required
             state.authority_check_required = authority_required
             state = self.pipeline.bak(state)
+            trace.append("BAK")
             last_state = state
 
             # Ambiguity is an early boundary: MITOS must never manufacture a
             # missing intent for an underspecified request.
             ambiguity = AmbiguityBoundary.decide(state.ambiguity)
+            trace.append("AMBIGUITY")
             state.context_map["ambiguity_level"] = ambiguity.level.value
             state.context_map["ambiguity_action"] = ambiguity.action
             if ambiguity.action == "ABSTAIN":
@@ -350,7 +354,9 @@ class CognitiveOrchestrator:
                     batch_size=self.candidate_batch_size,
                     engine=engine,
                 )
+            trace.append("MITOS")
             selection = self.selector.select(candidates, task_mode=task_mode)
+            trace.append("SELECT")
             last_selection = selection
 
             if not selection.accepted or selection.candidate is None:
@@ -407,6 +413,7 @@ class CognitiveOrchestrator:
                 state.context_map["candidate_evidence_status"] = selected.evidence_status
                 state.context_map["candidate_score_origin"] = selected.score_origin
                 state = self.pipeline.gor(state, [hypothesis])
+                trace.append("GÖR")
                 trace.append("ANLA")
                 state = self.pipeline.anla(
                     state,
