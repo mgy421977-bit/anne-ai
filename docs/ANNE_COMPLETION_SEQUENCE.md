@@ -1,7 +1,7 @@
 # ANNE — End-to-End Completion Sequence
 
-**Date:** 2026-12-15  
-**Canonical repository:** `mgy421977-bit/anne-ai`  
+**Date:** 2026-12-15
+**Canonical repository:** `mgy421977-bit/anne-ai`
 **Status:** Execution order approved; implementation status must be verified from code and tests.
 
 ## Objective
