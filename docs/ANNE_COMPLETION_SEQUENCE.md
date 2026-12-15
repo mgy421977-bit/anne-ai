@@ -71,6 +71,57 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 
 **Item 1 exit criterion:** stage traces must be generated from actual execution events, all early exits must be truthful, and both direct and canonical paths must preserve the required cognitive and safety ordering. The full item remains PARTIAL until the direct/canonical path tests and GÖR integration boundary are verified.
 
+## Item 2 — Persistent and layered memory audit
+
+**Status: PARTIAL — persistence is implemented; the memory layers are not unified in the canonical cognitive runtime.**
+
+### Code-backed inventory
+
+1. **`FractalMemory` — integrated episodic/decision memory.**
+   - SQLite-backed and used by `DecisionLoop` and `AnnePipeline`.
+   - Stores hypotheses, decisions, learned rules, dream patterns, empathy relations, failure traces, scale events, and context-scoped experience observations.
+   - BAK reads similar decisions and strong rules; ANLA records failure traces and learned rules; the decision loop records/reuses bounded experience observations.
+   - Similar-decision retrieval is lexical (`LIKE` with Turkish token normalization/variants), not embedding or semantic retrieval.
+   - Schema evolution is additive through `_ensure_columns`; this legacy schema has no explicit schema-version table.
+
+2. **`FractalMemoryEngine` — standalone L1/L2/L3 evidence memory.**
+   - Uses the same redacting SQLite connection boundary.
+   - L3 accepts redacted candidate observations; L2 promotion requires at least three evidence rows from at least two independence groups, provenance, freshness, and conflict checks.
+   - L1 sealing requires threshold checks and an explicit approver role; automatic sealing is disabled.
+   - Stores evidence, lifecycle events, and conflicts; tests cover redaction, promotion, human-role checks, version supersession, archive/restore, conflict visibility, idempotent payloads, and rollback.
+   - Repository search found no call from the canonical `DecisionLoop`, `CognitiveOrchestrator`, or `AnnePipeline`; it is exported and tested as a standalone engine.
+
+3. **`ContextualMemoryService` — standalone project/session memory.**
+   - Has schema version 1, project/session isolation, state snapshots, decisions, hypotheses, reasons, failures, evidence references, relations, unresolved items, and next actions.
+   - Preserves prior state/decision versions and supports atomic state checkpoints.
+   - Its architecture document explicitly says canonical runtime integration is deferred to Phase 2. Current runtime entry points do not read/write it.
+
+4. **`LocalMemory` / `GitHubMemory` — agent interaction history.**
+   - `AnneAgent` accepts either backend and uses it for conversation context and per-interaction writes.
+   - `DecisionLoop` separately creates/uses `FractalMemory` (default `anne.db`). These are separate persistence paths, not one shared memory coordinator.
+   - GitHub memory stores timestamped JSON files under `memory/`; local memory stores interaction rows in SQLite.
+
+### Verified integration gaps and risks
+
+- The canonical cognitive runtime uses `FractalMemory` only. L1/L2/L3 evidence memory and project/session memory are implemented but not connected to its BAK/research/re-evaluation path.
+- The agent interaction archive, episodic decision memory, evidence-tier memory, and project/session context are separate stores with no single lifecycle/retrieval coordinator.
+- FHM v2 `query_fractal()` computes freshness from the selected record's `updated_at`, while L2 promotion and seal-candidate checks use each evidence row's `retrieved_at`. Sealing/promotion updates record timestamps, so query freshness can remain true after the underlying evidence has exceeded its domain TTL. This is a code-backed inconsistency.
+- FHM v2 hashes payload identity without evidence. When an identical domain/key/payload is ingested again, `ingest_l3()` returns the existing record before inserting any newly supplied evidence. If sources arrive across separate calls, later independent evidence is not accumulated. Intended batch-only versus incremental-ingestion semantics need a regression test and explicit decision.
+- `GitHubMemory` applies credential redaction but does not call the FHM PII sanitizer; retention and personal-data handling should be checked before treating it as a general-purpose memory store.
+- Historical decisions are correctly marked as context-only in the decision trace; memory is not treated as factual verification or action authority.
+
+### Test plan and exit criteria
+
+1. Confirm persistence/reopen for each store and identify the exact store used by each runtime entry point.
+2. Add a regression test proving FHM query freshness reflects evidence retrieval timestamps after promotion/sealing.
+3. Test repeated L3 ingestion with the same payload and new independent evidence; define and enforce idempotent evidence accumulation semantics without mutating sealed L1 history.
+4. Add an integration test that proves which memory layers the canonical runtime actually reads and writes.
+5. Define the minimal memory routing contract: episodic/experience memory, evidence-tier knowledge memory, project/session context, and interaction archive must retain distinct epistemic roles.
+6. Preserve the invariant **MEMORY ≠ EVIDENCE ≠ VERIFICATION ≠ AUTHORITY** and verify project/session isolation and redaction through the integrated path.
+7. Run focused memory tests, full regression suite, and CI.
+
+**Item 2 exit criterion:** the canonical runtime must be able to retrieve and persist the intended memory layers through explicit, testable routing; evidence freshness and ingestion semantics must be correct; project/session and interaction stores must not silently conflict or become factual authority. No code changes have been made for item 2 yet; this is the audit and test plan.
+
 ## CI evidence
 
 - Historical main-branch baseline (2026-11-25): **668 passed, 3 skipped**.
