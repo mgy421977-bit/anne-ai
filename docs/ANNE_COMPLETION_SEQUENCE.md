@@ -125,9 +125,10 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 ## CI evidence
 
 - Historical main-branch baseline (2026-11-25): **668 passed, 3 skipped**.
-- Working-branch CI (2026-12-15): **670 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs all passed.
-- The suite includes the new direct-pipeline six-stage ordering test and the retry early-exit full-trace regression test.
-- An intermediate run exposed an incomplete expected trace in the new retry test; the test was corrected to include the recovery events (`FAILURE`, `CLASSIFY`, `REFRAME`, `RETRY_GATE`). The subsequent full CI run passed.
+- Working-branch CI after item 1 corrections (2026-12-15): **670 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
+- Working-branch CI after the item 2 freshness correction (2026-12-15): **671 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
+- The suite includes direct-pipeline six-stage ordering, retry early-exit trace retention, and stale-evidence freshness after L1 sealing regressions.
+- Intermediate test runs exposed stale expectations in the new trace tests; those assertions were corrected to reflect actual runtime and recovery events. Subsequent full CI runs passed.
 
 ## Definition of done
 
