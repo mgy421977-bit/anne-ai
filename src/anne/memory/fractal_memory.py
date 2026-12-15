@@ -1145,7 +1145,15 @@ class FractalMemoryEngine:
             for row in conflicts
         )
         confidence = float(selected["anne_ai_filter"].get("truth_confidence", 0.0))
-        fresh = self._freshness_valid(domain, selected["updated_at"])
+        evidence_times = self.conn.execute(
+            "SELECT retrieved_at FROM memory_evidence WHERE record_id=?",
+            (selected["record_id"],),
+        ).fetchall()
+        fresh = (
+            all(self._freshness_valid(domain, row[0]) for row in evidence_times)
+            if evidence_times
+            else self._freshness_valid(domain, selected["created_at"])
+        )
         uncertainty = max(0.0, min(1.0, 1.0 - confidence + (0.25 if conflicts else 0.0)))
         return FractalQueryResult(
             ordered, selected["memory_tier"], conflict_dicts, fresh, confidence, uncertainty
