@@ -34,7 +34,7 @@ Complete and verify the existing ANNE research platform in the exact sequence be
 
 ## Item 1 — Multi-stage cognitive processing audit
 
-**Status before correction: PARTIAL.**
+**Final status: COMPLETE (scope: six-stage execution order and truthful runtime trace).**
 
 ### Code-backed findings
 
@@ -48,15 +48,16 @@ Complete and verify the existing ANNE research platform in the exact sequence be
 
 The orchestrator previously pre-populated its trace with GÖR, MITOS, and SELECT before those operations ran. A rejected candidate selection therefore returned a trace claiming GÖR had executed, even though `pipeline.gor()` is only called after successful selection. The trace also reported GÖR before MITOS/SELECT despite the actual call order being MITOS generation → SELECT → GÖR.
 
-### Minimal correction prepared
+### Minimal correction applied
 
 - Append each stage to the trace only at its actual execution point.
 - Keep early-abort traces limited to stages that actually ran.
-- Update the existing success/rejection trace tests to assert actual runtime order and ensure rejected selection does not claim GÖR.
+- Preserve the full chronological trace across retry and early-exit paths instead of truncating it to the first four entries.
+- Update success/rejection trace tests and add direct-pipeline and retry-trace regression tests.
 
 ### Remaining integration gap (carried to item 3)
 
-The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is recorded as a boundary with item 3 (hypothesis generation/evaluation); it is not being expanded during this trace correction.
+The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is carried forward to item 3 (hypothesis generation/evaluation) and does not block item 1's execution-order and trace-accuracy exit criteria.
 
 ### Test plan and exit criteria
 
@@ -73,8 +74,9 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 ## CI evidence
 
 - Historical main-branch baseline (2026-11-25): **668 passed, 3 skipped**.
-- Working-branch CI (2026-12-15): after correcting one stale trace-order assertion, **668 passed, 3 skipped**; compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
-- A further focused test is being added for the direct pipeline path and full trace retention across retries; item 1 remains open until that test and the next CI run pass.
+- Working-branch CI (2026-12-15): **670 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs all passed.
+- The suite includes the new direct-pipeline six-stage ordering test and the retry early-exit full-trace regression test.
+- An intermediate run exposed an incomplete expected trace in the new retry test; the test was corrected to include the recovery events (`FAILURE`, `CLASSIFY`, `REFRAME`, `RETRY_GATE`). The subsequent full CI run passed.
 
 ## Definition of done
 
