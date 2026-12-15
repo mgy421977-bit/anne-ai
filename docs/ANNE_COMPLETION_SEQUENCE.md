@@ -32,6 +32,48 @@ Complete and verify the existing ANNE research platform in the exact sequence be
 - Do not claim learning improvement, reliability, or completion without reproducible tests and measurements.
 - Do not add new modules or expand architecture unless a blocking gap is demonstrated and separately approved.
 
+## Item 1 — Multi-stage cognitive processing audit
+
+**Status before correction: PARTIAL.**
+
+### Code-backed findings
+
+- `src/anne/core/pipeline.py` implements separate `duy`, `bak`, `gor`, `anla`, `hisset`, and `yap` functions over a shared `CognitiveState`.
+- `src/anne/core/cognitive_orchestrator.py` is the executive path: FailFast, DUY, BAK, ambiguity boundary, MITOS candidate generation, candidate selection, then GÖR, ANLA, HİSSET (conditional), and YAP.
+- `src/anne/core/decision_loop.py` routes ordinary and cognitive calls through the orchestrator; `run_cognitive` exposes the executive path directly.
+- `src/anne/core/cognitive_state.py` carries state for all six named stages.
+- `src/anne/desktop.py` renders stage completion from the orchestrator's `stage_trace`.
+
+### Verified defect
+
+The orchestrator previously pre-populated its trace with GÖR, MITOS, and SELECT before those operations ran. A rejected candidate selection therefore returned a trace claiming GÖR had executed, even though `pipeline.gor()` is only called after successful selection. The trace also reported GÖR before MITOS/SELECT despite the actual call order being MITOS generation → SELECT → GÖR.
+
+### Minimal correction prepared
+
+- Append each stage to the trace only at its actual execution point.
+- Keep early-abort traces limited to stages that actually ran.
+- Update the existing success/rejection trace tests to assert actual runtime order and ensure rejected selection does not claim GÖR.
+
+### Remaining integration gap
+
+The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is recorded as a boundary with item 3 (hypothesis generation/evaluation); it is not being expanded during this trace correction.
+
+### Test plan and exit criteria
+
+1. Test successful orchestration: trace order reflects actual execution and includes all stages that ran.
+2. Test selection rejection: trace ends at SELECT and contains neither GÖR nor downstream stages.
+3. Test ambiguity clarification/abstention: trace ends at AMBIGUITY; MITOS and later stages are absent.
+4. Test FailFast rejection: no cognitive stage is recorded after FAIL_FAST.
+5. Test ANLA rejection: HİSSET is omitted when its precondition is not met; YAP is recorded as the guarded decision stage.
+6. Test direct `AnnePipeline.run_with_fail_fast` path and canonical `DecisionLoop` path for equivalent gate ordering.
+7. Run the focused test set, then the full regression suite and CI.
+
+**Item 1 exit criterion:** stage traces must be generated from actual execution events, all early exits must be truthful, and both direct and canonical paths must preserve the required cognitive and safety ordering. The full item remains PARTIAL until the direct/canonical path tests and GÖR integration boundary are verified.
+
+## Baseline CI evidence
+
+The latest inspected main-branch push workflow available during this audit completed successfully. Its pytest job reported **668 passed, 3 skipped**; compile, static-analysis, and ANLA ablation jobs also completed successfully. This run is dated 2026-11-25 and is historical baseline evidence, not proof that the current working changes pass.
+
 ## Definition of done
 
 The nine items are complete only when:
