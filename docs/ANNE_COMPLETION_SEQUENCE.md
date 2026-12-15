@@ -54,7 +54,7 @@ The orchestrator previously pre-populated its trace with GÖR, MITOS, and SELECT
 - Keep early-abort traces limited to stages that actually ran.
 - Update the existing success/rejection trace tests to assert actual runtime order and ensure rejected selection does not claim GÖR.
 
-### Remaining integration gap
+### Remaining integration gap (carried to item 3)
 
 The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is recorded as a boundary with item 3 (hypothesis generation/evaluation); it is not being expanded during this trace correction.
 
@@ -70,9 +70,11 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 
 **Item 1 exit criterion:** stage traces must be generated from actual execution events, all early exits must be truthful, and both direct and canonical paths must preserve the required cognitive and safety ordering. The full item remains PARTIAL until the direct/canonical path tests and GÖR integration boundary are verified.
 
-## Baseline CI evidence
+## CI evidence
 
-The latest inspected main-branch push workflow available during this audit completed successfully. Its pytest job reported **668 passed, 3 skipped**; compile, static-analysis, and ANLA ablation jobs also completed successfully. This run is dated 2026-11-25 and is historical baseline evidence, not proof that the current working changes pass.
+- Historical main-branch baseline (2026-11-25): **668 passed, 3 skipped**.
+- Working-branch CI (2026-12-15): after correcting one stale trace-order assertion, **668 passed, 3 skipped**; compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
+- A further focused test is being added for the direct pipeline path and full trace retention across retries; item 1 remains open until that test and the next CI run pass.
 
 ## Definition of done
 
