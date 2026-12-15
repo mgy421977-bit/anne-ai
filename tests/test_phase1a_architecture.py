@@ -109,3 +109,42 @@ def test_anla_rejection_forces_halt_before_action(tmp_path, monkeypatch):
     assert state.logic_valid is False
     state = pipeline.yap(state, hypothesis)
     assert state.action == "HALT"
+
+
+def test_direct_pipeline_path_executes_six_stages_in_order(tmp_path, monkeypatch):
+    pipeline = AnnePipeline(memory=FractalMemory(str(tmp_path / "anne.db")))
+    monkeypatch.setattr(
+        "anne.core.pipeline.passes_anla",
+        lambda *args, **kwargs: (True, 0.9),
+    )
+    observed = []
+    for method_name, stage_name in (
+        ("duy", "DUY"),
+        ("bak", "BAK"),
+        ("gor", "GÖR"),
+        ("anla", "ANLA"),
+        ("hisset", "HİSSET"),
+        ("yap", "YAP"),
+    ):
+        original = getattr(pipeline, method_name)
+
+        def wrapped(*args, _original=original, _stage=stage_name, **kwargs):
+            observed.append(_stage)
+            return _original(*args, **kwargs)
+
+        setattr(pipeline, method_name, wrapped)
+
+    ff, state = pipeline.run_with_fail_fast(
+        "Merhaba ANNE",
+        [Consciousness(id="user")],
+        Hypothesis(
+            "h_direct",
+            "greeting",
+            "A safe and helpful greeting response.",
+            0.9,
+        ),
+    )
+
+    assert ff.passed is True
+    assert state is not None
+    assert observed == ["DUY", "BAK", "GÖR", "ANLA", "HİSSET", "YAP"]
