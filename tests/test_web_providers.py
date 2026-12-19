@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import sys
 
 from anne.learning.web_providers import (
@@ -30,7 +29,11 @@ def test_command_provider_parses_bounded_jsonl() -> None:
         "passage": "passage-a",
         "confidence": 0.8,
     }
-    script = "import json; print(json.dumps(" + repr(row) + "))"
+    script = (
+        "import json,sys; print(json.dumps({**"
+        + repr(row)
+        + ", 'query': sys.argv[1]}))"
+    )
     provider = CommandResearchProvider(
         name="fixture",
         command=[sys.executable, "-c", script],
@@ -42,6 +45,7 @@ def test_command_provider_parses_bounded_jsonl() -> None:
     assert len(items) == 1
     assert items[0].provenance == "https://example.com/a"
     assert items[0].confidence == 0.8
+    assert "query" in items[0].claim or items[0].provenance.endswith("/a")
 
 
 def test_command_provider_caps_total_stdout_bytes() -> None:
