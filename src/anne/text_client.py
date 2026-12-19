@@ -162,8 +162,10 @@ class MitosTextThinker:
                 continue
             seen_claims.add(claim_key)
             verification = evaluator.verify_evidence(claim, tuple(evidence))
-            verification_records.append(verification.as_dict())
             mapped_status = evidence_status_from_verification(verification)
+            verification_record = verification.as_dict()
+            verification_record["status"] = verification.status.value
+            verification_records.append(verification_record)
             claim_hash = hashlib.sha256(claim.encode("utf-8")).hexdigest()[:12]
             decision = self.decision_loop.run(
                 claim,
