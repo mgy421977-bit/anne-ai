@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 from collections.abc import Callable, Sequence
@@ -26,6 +27,7 @@ from typing import Protocol
 from urllib.parse import urlparse
 
 from anne.learning.evidence import EvidenceItem
+from anne.learning.web_research_transport import WebResearchTransport
 
 
 class ExternalResearchProvider(Protocol):
@@ -68,6 +70,7 @@ def _evidence(
     passage: str = "",
     confidence: float = 0.50,
     kind: str = "web_external",
+    retrieved_at: str | None = None,
 ) -> EvidenceItem:
     return EvidenceItem(
         source=source,
@@ -76,7 +79,7 @@ def _evidence(
         provenance=provenance,
         confidence=max(0.0, min(1.0, confidence)),
         passage=passage[:1200],
-        retrieved_at=_now(),
+        retrieved_at=retrieved_at or _now(),
     )
 
 
@@ -183,11 +186,11 @@ class PatchrightEnhancedProvider(CommandResearchProvider):
 
 
 class ScraplingProvider:
-    """Optional direct Scrapling retrieval adapter.
+    """Optional URL-page provider routed through ANNE's hardened transport.
 
-    This adapter intentionally supports a URL-shaped query only. It extracts
-    bounded page text and records the URL as provenance. Claim verification is
-    left to ANNE's existing evidence/verification layers.
+    The historical provider name is retained for configuration compatibility.
+    Network access is performed only by WebResearchTransport; no browser or
+    third-party fetcher may bypass its URL, DNS, redirect, and byte limits.
     """
 
     name = "scrapling"
@@ -196,41 +199,29 @@ class ScraplingProvider:
         self,
         *,
         limits: ProviderLimits | None = None,
-        fetch_page: Callable[..., object] | None = None,
+        transport: WebResearchTransport | None = None,
     ) -> None:
         self.limits = limits or ProviderLimits()
-        self._fetch_page = fetch_page
+        self.transport = transport or WebResearchTransport(
+            timeout_seconds=self.limits.timeout_seconds
+        )
 
     def research(self, query: str) -> Sequence[EvidenceItem]:
         parsed = urlparse(query.strip())
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             return ()
-
-        fetch_page = self._fetch_page
-        if fetch_page is None:
-            try:
-                from scrapling.fetchers import Fetcher  # type: ignore[import-not-found]
-            except ImportError:
-                return ()
-            fetch_page = Fetcher.get
-
         try:
-            page = fetch_page(
-                query,
-                timeout=self.limits.timeout_seconds,
-                retries=0,
-                follow_redirects="safe",
-            )
-            status = getattr(page, "status", 200)
-            if isinstance(status, int) and status >= 400:
-                return ()
-            if hasattr(page, "get_all_text"):
-                text = str(page.get_all_text(ignore_tags=("script", "style")))
-            else:
-                text = str(getattr(page, "text", ""))
+            result = self.transport.fetch(query)
         except Exception:
             return ()
 
+        text = re.sub(
+            r"<(script|style)\b[^>]*>.*?</\1>",
+            " ",
+            result.content,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        text = re.sub(r"<[^>]+>", " ", text)
         text = " ".join(text.split())
         if not text:
             return ()
@@ -240,14 +231,14 @@ class ScraplingProvider:
         return (
             _evidence(
                 provider=self.name,
-                source="Scrapling fetched page",
+                source="Hardened transport page retrieval",
                 claim=claim,
                 provenance=query,
                 passage=passage,
                 confidence=0.50,
+                retrieved_at=result.retrieved_at,
             ),
         )
-
 
 class ResearchProviderRegistry:
     """Bounded provider fan-out with deterministic de-duplication."""
