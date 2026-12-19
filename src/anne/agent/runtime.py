@@ -52,7 +52,6 @@ from anne.tools.github_repo import GitHubRepoTool
 from anne.tools.local_files import LocalFilesTool
 from anne.tools.vita_engine import VitaEngineTool
 
-
 _VITA_TOOL_SCHEMA: dict[str, Any] = {
     "type": "function",
     "function": {
