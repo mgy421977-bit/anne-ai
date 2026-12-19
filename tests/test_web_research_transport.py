@@ -233,6 +233,7 @@ def test_default_fetcher_enforces_streamed_response_byte_limit(monkeypatch) -> N
     class Connection:
         response = OversizedResponse()
         closed = False
+        sock = None
 
         def request(self, *_args, **_kwargs) -> None:
             return None
