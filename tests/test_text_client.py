@@ -113,9 +113,9 @@ def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
     assert response.memory_tier == "L3"
 
 
-def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
+def test_fresh_l3_answer_is_reused_only_after_reverification(tmp_path) -> None:
     memory = FractalMemoryEngine(tmp_path / "memory.db")
-    researcher = FakeResearcher()
+    researcher = MultiSourceResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
         researcher,
@@ -126,7 +126,9 @@ def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
     thinker.respond(question, research_approved=True)
     cached = thinker.respond(question)
     assert researcher.calls == 1
-    assert "Önceki FHM L3 araştırmasından" in cached.text
+    assert "kanıtlar yeniden denetlendi" in cached.text
+    assert cached.verification_status == "verified"
+    assert cached.decision_trace
 
 
 def test_independent_evidence_promotes_research_to_l2(tmp_path) -> None:
