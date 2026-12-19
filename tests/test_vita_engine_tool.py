@@ -23,7 +23,7 @@ def test_vita_tool_requires_a_complete_local_checkout(tmp_path: Path) -> None:
 
 def test_vita_tool_rejects_non_allowlisted_operation_before_import(tmp_path: Path) -> None:
     tool = VitaEngineTool(make_checkout(tmp_path))
-    with pytest.raises(ValueError, match="only solar_assess"):
+    with pytest.raises(ValueError, match="Supported operations"):
         tool.execute(
             {
                 "request_id": "test-1",
