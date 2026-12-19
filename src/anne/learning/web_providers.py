@@ -141,11 +141,13 @@ class CommandResearchProvider:
                 process.kill()
                 process.wait(timeout=1)
                 return ()
+            worker = process
+            worker_stdout = worker.stdout
 
             def drain_stdout() -> None:
                 try:
                     while True:
-                        chunk = process.stdout.read1(64 * 1024)
+                        chunk = worker_stdout.read1(64 * 1024)
                         if not chunk:
                             break
                         output_queue.put(chunk)
