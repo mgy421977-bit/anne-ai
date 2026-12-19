@@ -290,3 +290,29 @@ V1.0 may be considered only after:
 - known limitations and residual risks are published.
 
 **Current decision (2026-12-19): NOT ACCEPTED FOR V1.0. Keep the project labelled Research Preview until the above evidence exists.**
+
+
+## Execution status record — 2026-12-19
+
+This record supplements the acceptance criteria above; it does not mark v1.0 accepted.
+
+| Gate | Status in open PR | Reproducible evidence | Remaining limitation |
+|---|---|---|---|
+| A — outbound research security | IMPLEMENTED for the built-in transport in PR #170 | 712 passed, 3 skipped; Ruff, mypy, integrity and Windows provider-safety checks green | Agent-Reach/Patchright are explicit opt-in external processes whose egress is not controlled by this transport. No external pentest. |
+| B — FHM ingestion/freshness | IMPLEMENTED in PR #172 | 717 passed, 2 skipped | FHM evidence memory is still not unified with all canonical episodic/project memory stores. |
+| C — canonical research route | IMPLEMENTATION IN PROGRESS in PR #175 | DecisionLoop, EvidenceGate, supplied evidence, trace and bounded follow-up are covered by regression tests; final CI pending | WebResearcher output is an extractive evidence summary, not a full generative research synthesis engine. |
+| D — VITA runtime contract | PARTIAL in PR #174 | Actual VITA solar, TR ETS pre-check and Scope 2 engines: 4/4 Linux and 4/4 Windows; full ANNE suite 721 passed, 6 skipped | No POV-GATE implementation was found; contract integrity checks do not prove physical/mathematical/industrial correctness. Taxonomy screening is intentionally unsupported by the pinned VITA main snapshot. |
+| E — hybrid compute | IMPLEMENTED as honest non-verification semantics in PR #170 | Tests assert input match/output hash and `verified is False` | No authenticated Kaggle worker, live remote execution or output-correctness proof. |
+| F — ANLA efficacy | PARTIAL | Fixture and heuristic ablation run in CI; output is explicitly labelled a scaffold | No held-out model-generated evaluation or production hallucination-reduction metric. |
+| G — cognitive/learning loop | PARTIAL | GÖR comparative attention is implemented in PR #172; MITOS trace path is in PR #175 | No measured strategy-learning gain or complete persisted end-to-end cycle across all memory stores. |
+| H — documentation/release metadata | PARTIAL | Canonical repository URLs corrected; roadmap date and evidence snapshot updated | Package remains 0.1.0 Research Preview; no release is published and v1.0 criteria remain open. |
+
+### Change-control and deployment facts
+
+- PR #170, #172, #174 and #175 are stacked and unmerged; no change has been merged to `main` by this execution.
+- PR #173 was closed as superseded by PR #172 to avoid parallel FHM implementations.
+- The VITA cross-repository workflow uses pinned commit `9cc5f7ce9ff53cc410b475f53d02c4152b48b463`.
+- GitHub Actions Linux/Windows success does not equal installation or acceptance on the user's workstation.
+- No physical/industrial validation, legal compliance certification, external penetration test, or live Kaggle worker authentication is claimed.
+
+**Release decision remains: NOT ACCEPTED FOR V1.0.**
