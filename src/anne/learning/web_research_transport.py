@@ -180,7 +180,7 @@ class WebResearchTransport:
                 raise OSError(f"DNS resolution failed for {host}") from exc
             addresses = []
             for record in records:
-                raw_address = record[4][0].split("%", 1)[0]
+                raw_address = str(record[4][0]).split("%", 1)[0]
                 try:
                     address = ipaddress.ip_address(raw_address)
                 except ValueError as exc:
@@ -239,14 +239,13 @@ class WebResearchTransport:
                         context=ssl.create_default_context(),
                     )
                     self.destination_ip = destination_ip
+                    self.ssl_context = ssl.create_default_context()
 
                 def connect(self) -> None:
                     sock = socket.create_connection(
-                        (self.destination_ip, self.port),
-                        self.timeout,
-                        self.source_address,
+                        (self.destination_ip, self.port), self.timeout
                     )
-                    self.sock = self._context.wrap_socket(
+                    self.sock = self.ssl_context.wrap_socket(
                         sock, server_hostname=self.host
                     )
 
@@ -265,9 +264,7 @@ class WebResearchTransport:
 
             def connect(self) -> None:
                 self.sock = socket.create_connection(
-                    (self.destination_ip, self.port),
-                    self.timeout,
-                    self.source_address,
+                    (self.destination_ip, self.port), self.timeout
                 )
 
         return PinnedHTTPConnection(host, address, port, self.timeout_seconds)
