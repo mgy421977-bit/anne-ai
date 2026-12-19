@@ -57,8 +57,8 @@ _VITA_TOOL_SCHEMA: dict[str, Any] = {
     "function": {
         "name": "vita_engine_assess",
         "description": (
-            "Run the configured local VITA SolarEngine. The output is a preliminary "
-            "engineering estimate and always requires human review."
+            "Run an allow-listed local VITA calculation: solar sizing, energy compliance/TR ETS "
+            "pre-check, or Scope 2 electricity emissions. Outputs are preliminary and require review."
         ),
         "parameters": {
             "type": "object",
@@ -67,24 +67,20 @@ _VITA_TOOL_SCHEMA: dict[str, Any] = {
                     "type": "object",
                     "properties": {
                         "request_id": {"type": "string"},
-                        "operation": {"type": "string", "enum": ["solar_assess"]},
+                        "operation": {
+                            "type": "string",
+                            "enum": [
+                                "solar_assess",
+                                "compliance_assess",
+                                "emission_scope2_electricity_assess",
+                            ],
+                        },
                         "input": {
                             "type": "object",
-                            "properties": {
-                                "location": {"type": "string"},
-                                "roof_area_m2": {"type": "number"},
-                                "daily_consumption_kwh": {"type": "number"},
-                                "panel_code": {"type": "string"},
-                                "inverter_code": {"type": "string"},
-                                "specific_yield_kwh_per_kwp_year": {"type": "number"},
-                                "panel_area_m2": {"type": "number"},
-                                "capex_try_per_kw": {"type": ["number", "null"]},
-                                "electricity_price_try_per_kwh": {"type": ["number", "null"]},
-                                "self_consumption_kwh": {"type": ["number", "null"]},
-                                "co2_factor_kg_per_kwh": {"type": ["number", "null"]},
-                            },
-                            "required": ["location", "roof_area_m2", "daily_consumption_kwh"],
-                            "additionalProperties": False,
+                            "description": (
+                                "Operation-specific strict fields are validated by the local VITA bridge."
+                            ),
+                            "additionalProperties": True,
                         },
                     },
                     "required": ["request_id", "operation", "input"],
