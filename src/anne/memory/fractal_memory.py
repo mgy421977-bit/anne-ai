@@ -870,6 +870,11 @@ class FractalMemoryEngine:
         *,
         retrieved_at: str | None = None,
     ) -> str:
+        """Ingest a payload and accumulate distinct evidence without mutating sealed L1.
+
+        Repeated source observations are deduplicated by stable identity; a
+        later retrieval refreshes that source's retrieval timestamp.
+        """
         if not domain.strip() or not key.strip():
             raise ValueError("domain and key are required")
         if not isinstance(payload, dict) or len(canonical_json(payload)) > 1_000_000:
@@ -956,7 +961,7 @@ class FractalMemoryEngine:
                         )
                         self._event(
                             existing_id,
-                            "INGEST_L3_EVIDENCE",
+                            "APPEND_OR_REFRESH_EVIDENCE",
                             "SYSTEM",
                             existing_status,
                             existing_status,
