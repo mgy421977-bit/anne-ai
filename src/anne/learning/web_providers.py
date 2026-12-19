@@ -5,11 +5,11 @@ non-authoritative EvidenceItem records and never verify claims, grant
 authority, or execute user actions.
 
 External tools are optional:
-- Agent Reach is treated as a capability/router layer and is invoked only
-  through an explicitly configured command adapter.
+- Agent Reach is treated as a trusted external process and requires both an
+  explicit command and ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH=1.
 - URL-shaped page retrieval is routed through ANNE's hardened HTTP transport.
-- Patchright Enhanced is treated as an external browser adapter and is
-  invoked only through an explicitly configured command adapter.
+- Patchright Enhanced is a trusted external browser process and requires both
+  an explicit command and ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH=1.
 
 All adapters fail closed and enforce bounded output.
 """
@@ -236,8 +236,10 @@ class AgentReachProvider(CommandResearchProvider):
 
     Agent-Reach is a router/installer rather than ANNE's evidence authority.
     Configure ANNE_AGENT_REACH_COMMAND to point at a local wrapper that emits
-    the JSONL contract above. This avoids relying on unstable agent-facing
-    command names and keeps credentials outside ANNE's process arguments.
+    the JSONL contract above, and explicitly set
+    ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH=1. The worker is a trusted local
+    process: ANNE bounds its runtime and stdout, but cannot enforce its network
+    egress policy or sandbox its descendants.
     """
 
     def __init__(self, *, limits: ProviderLimits | None = None) -> None:
@@ -249,7 +251,7 @@ class AgentReachProvider(CommandResearchProvider):
 
 
 class PatchrightEnhancedProvider(CommandResearchProvider):
-    """Adapter for an external Patchright Enhanced JSONL browser worker."""
+    """Adapter for a trusted Patchright worker; network egress is external."""
 
     def __init__(self, *, limits: ProviderLimits | None = None) -> None:
         super().__init__(
@@ -356,9 +358,12 @@ def default_external_registry() -> ResearchProviderRegistry:
     No external tool is executed merely by importing ANNE.
     """
     providers: list[ExternalResearchProvider] = []
-    if os.environ.get("ANNE_AGENT_REACH_COMMAND"):
+    allow_external_processes = os.environ.get(
+        "ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", ""
+    ).lower() in {"1", "true", "yes"}
+    if allow_external_processes and os.environ.get("ANNE_AGENT_REACH_COMMAND"):
         providers.append(AgentReachProvider())
-    if os.environ.get("ANNE_PATCHRIGHT_COMMAND"):
+    if allow_external_processes and os.environ.get("ANNE_PATCHRIGHT_COMMAND"):
         providers.append(PatchrightEnhancedProvider())
     if os.environ.get("ANNE_SCRAPLING_ENABLED", "").lower() in {"1", "true", "yes"}:
         providers.append(ScraplingProvider())
