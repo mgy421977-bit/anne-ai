@@ -220,7 +220,12 @@ class WebResearchTransport:
         return scheme, host, actual_port, target
 
     def _open_pinned(
-        self, scheme: str, host: str, address: str, port: int
+        self,
+        scheme: str,
+        host: str,
+        address: str,
+        port: int,
+        timeout_seconds: float,
     ) -> http.client.HTTPConnection:
         """Open a pinned-IP connection while retaining the TLS server name."""
         if scheme == "https":
@@ -249,7 +254,7 @@ class WebResearchTransport:
                         sock, server_hostname=self.host
                     )
 
-            return PinnedHTTPSConnection(host, address, port, self.timeout_seconds)
+            return PinnedHTTPSConnection(host, address, port, timeout_seconds)
 
         class PinnedHTTPConnection(http.client.HTTPConnection):
             def __init__(
@@ -267,11 +272,12 @@ class WebResearchTransport:
                     (self.destination_ip, self.port), self.timeout
                 )
 
-        return PinnedHTTPConnection(host, address, port, self.timeout_seconds)
+        return PinnedHTTPConnection(host, address, port, timeout_seconds)
 
     def _default_fetcher(self, url: str) -> str:
         """Fetch public HTTP(S) content with DNS pinning and strict byte limits."""
         current_url = url
+        deadline = time.monotonic() + self.timeout_seconds
         for redirect_count in range(self.max_redirects + 1):
             scheme, host, port, target = self._validated_url(current_url)
             addresses = self._resolve_public_addresses(host, port)
@@ -280,7 +286,12 @@ class WebResearchTransport:
             response: http.client.HTTPResponse | None = None
             for address in addresses:
                 try:
-                    connection = self._open_pinned(scheme, host, address, port)
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("web research total timeout exceeded")
+                    connection = self._open_pinned(
+                        scheme, host, address, port, remaining
+                    )
                     connection.request(
                         "GET",
                         target,
@@ -347,7 +358,14 @@ class WebResearchTransport:
                 chunks: list[bytes] = []
                 total = 0
                 while True:
-                    chunk = response.read(min(64 * 1024, self.max_response_bytes + 1 - total))
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("web research total timeout exceeded")
+                    if connection.sock is not None:
+                        connection.sock.settimeout(remaining)
+                    chunk = response.read(
+                        min(64 * 1024, self.max_response_bytes + 1 - total)
+                    )
                     if not chunk:
                         break
                     total += len(chunk)
