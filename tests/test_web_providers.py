@@ -188,3 +188,23 @@ def test_external_command_workers_activate_only_after_trust_opt_in(monkeypatch) 
         "agent-reach",
         "patchright-enhanced",
     ]
+
+
+def test_agent_reach_direct_construction_requires_trust_opt_in(monkeypatch) -> None:
+    monkeypatch.setenv("ANNE_AGENT_REACH_COMMAND", "agent-worker")
+    monkeypatch.delenv("ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", raising=False)
+
+    provider = AgentReachProvider()
+
+    assert provider.command == ()
+    assert provider.research("anything") == ()
+
+
+def test_patchright_direct_construction_requires_trust_opt_in(monkeypatch) -> None:
+    monkeypatch.setenv("ANNE_PATCHRIGHT_COMMAND", "browser-worker")
+    monkeypatch.delenv("ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", raising=False)
+
+    provider = PatchrightEnhancedProvider()
+
+    assert provider.command == ()
+    assert provider.research("anything") == ()
