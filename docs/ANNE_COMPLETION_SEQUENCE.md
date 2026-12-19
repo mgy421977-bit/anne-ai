@@ -55,9 +55,9 @@ The orchestrator previously pre-populated its trace with GÖR, MITOS, and SELECT
 - Preserve the full chronological trace across retry and early-exit paths instead of truncating it to the first four entries.
 - Update success/rejection trace tests and add direct-pipeline and retry-trace regression tests.
 
-### Remaining integration gap (carried to item 3)
+### Comparative attention correction
 
-The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is carried forward to item 3 (hypothesis generation/evaluation) and does not block item 1's execution-order and trace-accuracy exit criteria.
+The canonical orchestrator now passes the selected MITOS candidate first and the remaining generated candidates to GÖR. GÖR keeps ANNE's selected candidate as its attention focus, compares the complete set for the lowest-probability alternatives, preserves every candidate below the low-probability threshold, and records a bounded comparison summary in the cognitive state. Regression coverage verifies the full candidate count, selected focus, and low-probability preservation.
 
 ### Test plan and exit criteria
 
