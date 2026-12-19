@@ -138,16 +138,23 @@ class MitosTextThinker:
         self.consent_store.set_allowed(False)
 
     def _evaluate_research(
-        self, question: str, evidence: Sequence[EvidenceItem]
+        self,
+        question: str,
+        evidence: Sequence[EvidenceItem],
+        *,
+        allow_follow_up_research: bool = True,
     ) -> tuple[
         tuple[EvidenceItem, ...],
         tuple[dict[str, object], ...],
         tuple[dict[str, object], ...],
         str,
         str,
+        tuple[EvidenceItem, ...],
     ]:
-        """Verify source claims, then pass each claim through DecisionLoop/EvidenceGate."""
+        """Verify source claims, pass them through DecisionLoop, and retry once on evidence gaps."""
         assert self.decision_loop is not None
+        assert self.researcher is not None
+        all_evidence = list(evidence)
         verified_items: list[EvidenceItem] = []
         verification_records: list[dict[str, object]] = []
         decision_traces: list[dict[str, object]] = []
@@ -155,81 +162,121 @@ class MitosTextThinker:
         seen_claims: set[str] = set()
         evaluator = BoundedMultiSourceVerifier()
         query_hash = hashlib.sha256(question.strip().casefold().encode()).hexdigest()[:16]
+        follow_up_used = False
 
-        for item in evidence:
+        for item in tuple(all_evidence):
             claim = item.claim.strip()
             claim_key = " ".join(claim.casefold().split())
             if not claim or claim_key in seen_claims:
                 continue
             seen_claims.add(claim_key)
-            verification = evaluator.verify_evidence(claim, tuple(evidence))
-            mapped_status = evidence_status_from_verification(verification)
-            verification_record = verification.as_dict()
-            verification_record["status"] = verification.status.value
-            verification_records.append(verification_record)
-            supporting_sources = {
-                row.get("provenance")
-                for row in verification.trace
-                if row.get("support") == "supports"
-            }
-            supporting_evidence = tuple(
-                replace(candidate, support=SupportStatus.SUPPORTS.value)
-                for candidate in evidence
-                if candidate.provenance in supporting_sources
-            )
-            claim_hash = hashlib.sha256(claim.encode("utf-8")).hexdigest()[:12]
-            decision = self.decision_loop.run(
-                claim,
-                claim=claim,
-                hypothesis=Hypothesis(
-                    id=f"mitos_research_{claim_hash}",
-                    topic=question[:48],
+
+            for research_round in range(2):
+                candidate_evidence = tuple(all_evidence)
+                verification = evaluator.verify_evidence(claim, candidate_evidence)
+                mapped_status = evidence_status_from_verification(verification)
+                verification_record = verification.as_dict()
+                verification_record["status"] = verification.status.value
+                verification_record["research_round"] = research_round + 1
+                verification_records.append(verification_record)
+
+                supporting_sources = {
+                    row.get("provenance")
+                    for row in verification.trace
+                    if row.get("support") == "supports"
+                }
+                supporting_evidence = tuple(
+                    replace(candidate, support=SupportStatus.SUPPORTS.value)
+                    for candidate in candidate_evidence
+                    if candidate.provenance in supporting_sources
+                )
+
+                claim_hash = hashlib.sha256(claim.encode("utf-8")).hexdigest()[:12]
+                decision = self.decision_loop.run(
+                    claim,
                     claim=claim,
-                    probability=max(0.0, min(1.0, item.confidence)),
-                    source="MITOS:retrieved_evidence",
-                ),
-                verifier=_FixedClaimVerifier(verification),
-                research_evidence=supporting_evidence,
-                research_hypotheses=(
-                    ResearchHypothesis(
+                    hypothesis=Hypothesis(
                         id=f"mitos_research_{claim_hash}",
+                        topic=question[:48],
                         claim=claim,
-                        rationale="Claim derived from retrieved source passages.",
+                        probability=max(0.0, min(1.0, item.confidence)),
+                        source="MITOS:retrieved_evidence",
                     ),
-                ),
-                research_queries_used=1,
-                learning_context={
-                    "context": {
-                        "key": "mitos_text_research",
-                        "conditions": {"query_hash": query_hash},
-                    }
-                },
-                strategy="mitos_bounded_research",
-            )
-            decision_actions.append(decision.action)
-            if decision.trace is not None:
-                trace_record = decision.trace.as_dict()
-                trace_record["decision_status"] = decision.status
-                trace_record["decision_action"] = decision.action
-                trace_record["decision_verdict"] = decision.verdict
-                trace_record["decision_reason"] = decision.reason
-                decision_traces.append(trace_record)
+                    verifier=_FixedClaimVerifier(verification),
+                    research_evidence=supporting_evidence,
+                    research_hypotheses=(
+                        ResearchHypothesis(
+                            id=f"mitos_research_{claim_hash}",
+                            claim=claim,
+                            rationale="Claim derived from retrieved source passages.",
+                        ),
+                    ),
+                    research_queries_used=research_round + 1,
+                    learning_context={
+                        "context": {
+                            "key": "mitos_text_research",
+                            "conditions": {"query_hash": query_hash},
+                        }
+                    },
+                    strategy="mitos_bounded_research",
+                )
+                decision_actions.append(decision.action)
+                if decision.trace is not None:
+                    trace_record = decision.trace.as_dict()
+                    trace_record["decision_status"] = decision.status
+                    trace_record["decision_action"] = decision.action
+                    trace_record["decision_verdict"] = decision.verdict
+                    trace_record["decision_reason"] = decision.reason
+                    trace_record["research_round"] = research_round + 1
+                    decision_traces.append(trace_record)
 
-            if not EvidenceGate.allows_decision(
-                required=True,
-                status=mapped_status.value,
-            ):
-                continue
-            if decision.status != "EXECUTED" or decision.action in {
-                "HALT",
-                "REVIEW",
-                "ABSTAIN",
-            }:
-                continue
+                if (
+                    EvidenceGate.allows_decision(
+                        required=True,
+                        status=mapped_status.value,
+                    )
+                    and decision.status == "EXECUTED"
+                    and decision.action not in {"HALT", "REVIEW", "ABSTAIN", "RESEARCH"}
+                ):
+                    for candidate in supporting_evidence:
+                        if candidate not in verified_items:
+                            verified_items.append(candidate)
+                    break
 
-            for candidate in supporting_evidence:
-                if candidate not in verified_items:
-                    verified_items.append(candidate)
+                reason = str(decision.reason).casefold()
+                evidence_gap = (
+                    decision.action == "RESEARCH"
+                    or "research budget" in reason
+                    or "evidence" in reason
+                    or "independent source" in reason
+                )
+                retryable_status = verification.status.value in {
+                    "UNVERIFIED",
+                    "CONFLICTING",
+                }
+                if (
+                    not allow_follow_up_research
+                    or follow_up_used
+                    or research_round != 0
+                    or not retryable_status
+                    or not evidence_gap
+                ):
+                    break
+
+                extra_evidence = self.researcher.research(claim)
+                follow_up_used = True
+                existing_keys = {
+                    (entry.provenance, entry.claim, entry.passage)
+                    for entry in all_evidence
+                }
+                added = [
+                    entry
+                    for entry in extra_evidence
+                    if (entry.provenance, entry.claim, entry.passage) not in existing_keys
+                ]
+                if not added:
+                    break
+                all_evidence.extend(added)
 
             if len(seen_claims) >= self._MAX_VERIFIED_CLAIMS:
                 break
@@ -260,6 +307,7 @@ class MitosTextThinker:
             tuple(decision_traces),
             verification_status,
             decision_action,
+            tuple(all_evidence),
         )
 
     def _store_research(
@@ -366,8 +414,10 @@ class MitosTextThinker:
                     retrieved_at=str(item.get("retrieved_at", "")),
                 )
             )
-        verified, verifications, traces, status, action = self._evaluate_research(
-            question, evidence
+        verified, verifications, traces, status, action, _all_evidence = (
+            self._evaluate_research(
+                question, evidence, allow_follow_up_research=False
+            )
         )
         if not verified or status != "verified" or action != "EXECUTED":
             return None
@@ -418,8 +468,8 @@ class MitosTextThinker:
             return cached
         assert self.researcher is not None
         evidence = list(self.researcher.research(text))
-        verified, verifications, traces, status, action = self._evaluate_research(
-            text, evidence
+        verified, verifications, traces, status, action, all_evidence = (
+            self._evaluate_research(text, evidence)
         )
         answer = (self.researcher.answer(text, list(verified)) or "") if verified else ""
         verified_claims = tuple(
@@ -428,7 +478,7 @@ class MitosTextThinker:
         record_id = self._store_research(
             text,
             answer,
-            evidence,
+            all_evidence,
             verification_status=status,
             verification_records=verifications,
             decision_traces=traces,
@@ -442,7 +492,7 @@ class MitosTextThinker:
         sources = tuple(
             dict.fromkeys(
                 item.provenance
-                for item in (verified if verified else evidence[:3])
+                for item in (verified if verified else all_evidence[:3])
                 if item.provenance
             )
         )
