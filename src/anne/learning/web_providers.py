@@ -109,12 +109,20 @@ class CommandResearchProvider:
         command: Sequence[str] | None = None,
         env_var: str | None = None,
         limits: ProviderLimits | None = None,
+        require_trust_opt_in: bool = False,
     ) -> None:
         self.name = name
         self.limits = limits or ProviderLimits()
+        trust_opted_in = os.environ.get(
+            "ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", ""
+        ).lower() in {"1", "true", "yes"}
         if command:
             self.command = tuple(command)
-        elif env_var and os.environ.get(env_var):
+        elif (
+            env_var
+            and os.environ.get(env_var)
+            and (not require_trust_opt_in or trust_opted_in)
+        ):
             self.command = tuple(shlex.split(os.environ[env_var]))
         else:
             self.command = ()
@@ -264,6 +272,7 @@ class AgentReachProvider(CommandResearchProvider):
             name="agent-reach",
             env_var="ANNE_AGENT_REACH_COMMAND",
             limits=limits,
+            require_trust_opt_in=True,
         )
 
 
@@ -275,6 +284,7 @@ class PatchrightEnhancedProvider(CommandResearchProvider):
             name="patchright-enhanced",
             env_var="ANNE_PATCHRIGHT_COMMAND",
             limits=limits,
+            require_trust_opt_in=True,
         )
 
 
