@@ -106,7 +106,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 - The canonical cognitive runtime uses `FractalMemory` only. L1/L2/L3 evidence memory and project/session memory are implemented but not connected to its BAK/research/re-evaluation path.
 - The agent interaction archive, episodic decision memory, evidence-tier memory, and project/session context are separate stores with no single lifecycle/retrieval coordinator.
 - FHM v2 `query_fractal()` originally computed freshness from the selected record's `updated_at`, while L2 promotion and seal-candidate checks use each evidence row's `retrieved_at`. Sealing/promotion updates record timestamps, so query freshness could remain true after underlying evidence exceeded its domain TTL. A correction is now in the working branch: query freshness is calculated from all evidence retrieval timestamps (or record creation time when no evidence exists). A regression test covers stale evidence after sealing.
-- FHM v2 hashes payload identity without evidence. When an identical domain/key/payload is ingested again, `ingest_l3()` returns the existing record before inserting any newly supplied evidence. If sources arrive across separate calls, later independent evidence is not accumulated. Intended batch-only versus incremental-ingestion semantics need a regression test and explicit decision.
+- FHM v2 intentionally hashes payload identity without evidence. Incremental-ingestion semantics are now explicit: repeated ingestion reuses only an active L3 `CANDIDATE`, appends previously unseen source identities, and is idempotent for duplicate source identities. L2/L1 records are never mutated; if the matching payload has already been promoted or sealed, new observations start a separate L3 candidate. Regression tests cover accumulation, duplicate suppression, and sealed-history immutability.
 - `GitHubMemory` applies credential redaction but does not call the FHM PII sanitizer; retention and personal-data handling should be checked before treating it as a general-purpose memory store.
 - Historical decisions are correctly marked as context-only in the decision trace; memory is not treated as factual verification or action authority.
 
@@ -114,7 +114,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 
 1. Confirm persistence/reopen for each store and identify the exact store used by each runtime entry point.
 2. Add a regression test proving FHM query freshness reflects evidence retrieval timestamps after promotion/sealing.
-3. Test repeated L3 ingestion with the same payload and new independent evidence; define and enforce idempotent evidence accumulation semantics without mutating sealed L1 history.
+3. Test repeated L3 ingestion with the same payload and new independent evidence; enforce idempotent evidence accumulation semantics without mutating sealed L1 history. **Implemented in `fix/fhm-evidence-accumulation`; CI pending.**
 4. Add an integration test that proves which memory layers the canonical runtime actually reads and writes.
 5. Define the minimal memory routing contract: episodic/experience memory, evidence-tier knowledge memory, project/session context, and interaction archive must retain distinct epistemic roles.
 6. Preserve the invariant **MEMORY ≠ EVIDENCE ≠ VERIFICATION ≠ AUTHORITY** and verify project/session isolation and redaction through the integrated path.
@@ -128,6 +128,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 - Working-branch CI after item 1 corrections (2026-12-15): **670 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
 - Working-branch CI after the item 2 freshness correction (2026-12-15): **671 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
 - The suite includes direct-pipeline six-stage ordering, retry early-exit trace retention, and stale-evidence freshness after L1 sealing regressions.
+- FHM incremental evidence accumulation, duplicate-source idempotency, and sealed-L1 immutability regressions are added; CI pending.
 - Intermediate test runs exposed stale expectations in the new trace tests; those assertions were corrected to reflect actual runtime and recovery events. Subsequent full CI runs passed.
 
 ## Definition of done
