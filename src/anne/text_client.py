@@ -414,7 +414,7 @@ class MitosTextThinker:
                     retrieved_at=str(item.get("retrieved_at", "")),
                 )
             )
-        verified, verifications, traces, status, action, _all_evidence = (
+        verified, _verifications, traces, status, action, _all_evidence = (
             self._evaluate_research(
                 question, evidence, allow_follow_up_research=False
             )
@@ -425,6 +425,7 @@ class MitosTextThinker:
         answer = self.researcher.answer(question, list(verified))
         if not answer:
             return None
+        answer = f"Doğrulanmış kaynak özeti:\n{answer}"
         sources = tuple(
             dict.fromkeys(item.provenance for item in verified if item.provenance)
         )
@@ -472,6 +473,9 @@ class MitosTextThinker:
             self._evaluate_research(text, evidence)
         )
         answer = (self.researcher.answer(text, list(verified)) or "") if verified else ""
+        display_answer = (
+            f"Doğrulanmış kaynak özeti:\n{answer}" if answer else ""
+        )
         verified_claims = tuple(
             dict.fromkeys(item.claim for item in verified if item.claim)
         )
@@ -515,7 +519,7 @@ class MitosTextThinker:
             else ""
         )
         return TextResponse(
-            f"{answer}{source_text}",
+            f"{display_answer}{source_text}",
             True,
             sources,
             deep_research=self.is_learning_request(text),
