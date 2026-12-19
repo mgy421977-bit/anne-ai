@@ -126,6 +126,7 @@ class CommandResearchProvider:
             return ()
 
         output_queue: queue.Queue[bytes | None] = queue.Queue(maxsize=4)
+        stop_reader = threading.Event()
         process: subprocess.Popen[bytes] | None = None
 
         try:
@@ -151,13 +152,23 @@ class CommandResearchProvider:
 
             def drain_stdout() -> None:
                 try:
-                    while True:
+                    while not stop_reader.is_set():
                         chunk = os.read(worker_stdout.fileno(), 64 * 1024)
                         if not chunk:
                             break
-                        output_queue.put(chunk)
+                        while not stop_reader.is_set():
+                            try:
+                                output_queue.put(chunk, timeout=0.05)
+                                break
+                            except queue.Full:
+                                continue
                 finally:
-                    output_queue.put(None)
+                    while not stop_reader.is_set():
+                        try:
+                            output_queue.put(None, timeout=0.05)
+                            break
+                        except queue.Full:
+                            continue
 
             reader = threading.Thread(
                 target=drain_stdout,
@@ -202,6 +213,7 @@ class CommandResearchProvider:
                     process.wait(timeout=1)
             return ()
         finally:
+            stop_reader.set()
             if process is not None and process.stdout is not None:
                 process.stdout.close()
 
