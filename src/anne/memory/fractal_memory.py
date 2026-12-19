@@ -895,7 +895,16 @@ class FractalMemoryEngine:
             "anne_ai_filter": {
                 "truth_confidence": 0.0,
                 "source_independence": 0.0,
-                "freshness_valid": True,
+                "freshness_valid": (
+                    all(
+                        self._freshness_valid(
+                            domain, str(item.get("retrieved_at") or now)
+                        )
+                        for item in clean_evidence
+                    )
+                    if clean_evidence
+                    else self._freshness_valid(domain, now)
+                ),
                 "provenance_complete": bool(clean_evidence),
                 "safety_policy": "PASS",
             },
@@ -949,6 +958,18 @@ class FractalMemoryEngine:
                         filter_state = json.loads(lifecycle_row[1])
                         lifecycle["updated_at"] = now
                         filter_state["provenance_complete"] = True
+                        freshness_rows = self.conn.execute(
+                            "SELECT retrieved_at FROM memory_evidence WHERE record_id=?",
+                            (existing_id,),
+                        ).fetchall()
+                        filter_state["freshness_valid"] = (
+                            all(
+                                self._freshness_valid(domain, str(row[0]))
+                                for row in freshness_rows
+                            )
+                            if freshness_rows
+                            else self._freshness_valid(domain, now)
+                        )
                         self.conn.execute(
                             "UPDATE memory_records SET updated_at=?,lifecycle_json=?,filter_json=? "
                             "WHERE record_id=?",
@@ -1030,6 +1051,7 @@ class FractalMemoryEngine:
             self._detect_conflicts(record_id, domain, key)
             self._event(record_id, "INGEST_L3", "SYSTEM", None, "CANDIDATE", {})
         return record_id
+    @staticmethod
     def _evidence_identity(item: dict[str, Any]) -> tuple[str, ...]:
         """Stable source identity; retrieval time is deliberately excluded."""
         return (
@@ -1069,7 +1091,14 @@ class FractalMemoryEngine:
             )
 
         identity = self._evidence_identity(item)
-        source_id, provenance, independence_group, evidence_kind, observed_at, jurisdiction = identity
+        (
+            source_id,
+            provenance,
+            independence_group,
+            evidence_kind,
+            observed_at,
+            jurisdiction,
+        ) = identity
         retrieved_at = str(item.get("retrieved_at") or fallback_time)
         source_type = str(item["source_type"]).strip()
         confidence = max(0.0, min(1.0, float(item.get("confidence", 0.0))))
