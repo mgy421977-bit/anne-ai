@@ -334,8 +334,8 @@ class VitaEngineTool:
 
         models = self._module("compliance.models")
         service_module = self._module("compliance.assessment_service")
-        energy_type = getattr(models, "EnergyConsumption")
-        company_type = getattr(models, "CompanyProfile")
+        energy_type = models.EnergyConsumption
+        company_type = models.CompanyProfile
         energy_allowed = {
             "source",
             "quantity",
@@ -453,7 +453,8 @@ class VitaEngineTool:
             module="compliance.AssessmentService.assess",
             assumptions=[
                 "Compliance rules are preliminary screening rules and require legal/expert review.",
-                "TR ETS pre-check uses the user-supplied emissions_capacity_tco2e; this operation does not calculate that capacity.",
+                "TR ETS pre-check uses the user-supplied emissions_capacity_tco2e; "
+                "this operation does not calculate that capacity.",
                 "Energy quantities, periods, units and data-quality labels must be independently checked.",
             ],
             warnings=warnings,
@@ -481,12 +482,15 @@ class VitaEngineTool:
         if isinstance(year, bool) or not isinstance(year, int):
             raise ValueError("year must be an integer.")
         connection = values.get("connection", "distribution")
-        if not isinstance(connection, str) or connection not in {"distribution", "transmission"}:
+        if not isinstance(connection, str) or connection not in {
+            "distribution",
+            "transmission",
+        }:
             raise ValueError("connection must be distribution or transmission.")
         models = self._module("compliance.models")
         emission_module = self._module("compliance.emission_engine")
-        energy_type = getattr(models, "EnergyConsumption")
-        engine_type = getattr(emission_module, "EmissionEngine")
+        energy_type = models.EnergyConsumption
+        engine_type = emission_module.EmissionEngine
         data_quality = values.get("data_quality", "invoiced")
         if not isinstance(data_quality, str) or data_quality not in {
             "measured",
@@ -547,7 +551,8 @@ class VitaEngineTool:
                 "Factor applicability and reporting boundary must be confirmed before regulatory reporting.",
             ],
             warnings=[
-                "Preliminary emissions estimate; verify factor version, grid boundary and source data before reporting."
+                "Preliminary emissions estimate; verify factor version, grid boundary "
+                "and source data before reporting."
             ],
             provenance=[factor.source_url],
         )
