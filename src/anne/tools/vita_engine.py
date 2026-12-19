@@ -455,7 +455,8 @@ class VitaEngineTool:
                 "Compliance rules are preliminary screening rules and require legal/expert review.",
                 "TR ETS pre-check uses the user-supplied emissions_capacity_tco2e; "
                 "this operation does not calculate that capacity.",
-                "Energy quantities, periods, units and data-quality labels must be independently checked.",
+                "Energy quantities, periods, units and data-quality labels "
+                "must be independently checked.",
             ],
             warnings=warnings,
             provenance=provenance,
@@ -547,8 +548,10 @@ class VitaEngineTool:
             result=result,
             module="compliance.EmissionEngine.calculate_scope_2_electricity",
             assumptions=[
-                "Scope 2 electricity estimate uses the VITA factor matching the requested year and grid connection.",
-                "Factor applicability and reporting boundary must be confirmed before regulatory reporting.",
+                "Scope 2 electricity estimate uses the VITA factor matching "
+                "the requested year and grid connection.",
+                "Factor applicability and reporting boundary must be "
+                "confirmed before regulatory reporting.",
             ],
             warnings=[
                 "Preliminary emissions estimate; verify factor version, grid boundary "
