@@ -86,13 +86,23 @@ class KaggleJobPackage:
 
 @dataclass(frozen=True)
 class KaggleResult:
-    """Result returned by a Kaggle worker, pending ANNE verification."""
+    """Untrusted worker output with local hash and input-correlation metadata.
+
+    A matching input hash is not worker authentication, output correctness,
+    reproducibility, or remote execution attestation.
+    """
 
     job_id: str
     output: Any
     input_sha256: str
     output_sha256: str
-    verified: bool = False
+    input_matched: bool = True
+    output_hashed: bool = True
+
+    @property
+    def verified(self) -> bool:
+        """Compatibility field: remote worker results are never verified here."""
+        return False
 
 
 class LocalHandler(Protocol):
@@ -138,14 +148,29 @@ class HybridComputeRouter:
         return handler(profile.task, redact_data(payload))
 
     @staticmethod
-    def verify_kaggle_result(
+    def inspect_kaggle_result(
         package: KaggleJobPackage, output: Any, input_sha256: str
     ) -> KaggleResult:
+        """Check input-hash correlation and hash output without trusting the worker."""
         if input_sha256 != package.input_sha256:
             raise ValueError("Kaggle result does not match the submitted input")
         canonical = json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         output_sha256 = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-        return KaggleResult(package.job_id, output, input_sha256, output_sha256, verified=True)
+        return KaggleResult(
+            package.job_id,
+            output,
+            input_sha256,
+            output_sha256,
+            input_matched=True,
+            output_hashed=True,
+        )
+
+    @staticmethod
+    def verify_kaggle_result(
+        package: KaggleJobPackage, output: Any, input_sha256: str
+    ) -> KaggleResult:
+        """Deprecated compatibility alias; does not authenticate or verify output."""
+        return HybridComputeRouter.inspect_kaggle_result(package, output, input_sha256)
 
 
 __all__ = [
