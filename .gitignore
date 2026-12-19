@@ -17,3 +17,9 @@ env/
 build/
 dist/
 *.egg-info/
+
+# Runtime / local SQLite databases (not fixtures)
+anne.db
+*.db-journal
+*.db-wal
+*.db-shm
