@@ -114,7 +114,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 
 1. Confirm persistence/reopen for each store and identify the exact store used by each runtime entry point.
 2. Add a regression test proving FHM query freshness reflects evidence retrieval timestamps after promotion/sealing.
-3. Test repeated L3 ingestion with the same payload and new independent evidence; enforce idempotent evidence accumulation semantics without mutating sealed L1 history. **Implemented in `fix/fhm-evidence-accumulation`; CI pending.**
+3. Test repeated L3 ingestion with the same payload and new independent evidence; enforce idempotent evidence accumulation semantics without mutating sealed L1 history. **Implemented and verified in `fix/fhm-evidence-accumulation`.**
 4. Add an integration test that proves which memory layers the canonical runtime actually reads and writes.
 5. Define the minimal memory routing contract: episodic/experience memory, evidence-tier knowledge memory, project/session context, and interaction archive must retain distinct epistemic roles.
 6. Preserve the invariant **MEMORY ≠ EVIDENCE ≠ VERIFICATION ≠ AUTHORITY** and verify project/session isolation and redaction through the integrated path.
@@ -127,8 +127,9 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 - Historical main-branch baseline (2026-11-25): **668 passed, 3 skipped**.
 - Working-branch CI after item 1 corrections (2026-12-15): **670 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
 - Working-branch CI after the item 2 freshness correction (2026-12-15): **671 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
+- FHM incremental evidence accumulation branch CI (2026-12-19): **696 passed, 3 skipped**. Compile, whitespace, Ruff, Mypy, and ANLA ablation jobs passed.
 - The suite includes direct-pipeline six-stage ordering, retry early-exit trace retention, and stale-evidence freshness after L1 sealing regressions.
-- FHM incremental evidence accumulation, duplicate-source idempotency, and sealed-L1 immutability regressions are added; CI pending.
+- FHM incremental evidence accumulation, duplicate-source idempotency, and sealed-L1 immutability regressions are added; full CI passed (696 passed, 3 skipped).
 - Intermediate test runs exposed stale expectations in the new trace tests; those assertions were corrected to reflect actual runtime and recovery events. Subsequent full CI runs passed.
 
 ## Definition of done
