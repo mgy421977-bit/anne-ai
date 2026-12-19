@@ -5,8 +5,12 @@ whether retrieved content is true, fresh, independent, or authoritative.
 """
 from __future__ import annotations
 
+import http.client
+import ipaddress
+import socket
+import ssl
 import time
-import urllib.request
+import urllib.parse
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -142,6 +146,8 @@ class WebResearchTransport:
         clock: Callable[[], datetime] | None = None,
         sleeper: Callable[[float], None] | None = None,
         timeout_seconds: float = 8.0,
+        max_response_bytes: int = 2 * 1024 * 1024,
+        max_redirects: int = 3,
     ) -> None:
         self.fetcher = fetcher or self._default_fetcher
         self.cache_policy = cache_policy or CachePolicy()
@@ -149,20 +155,210 @@ class WebResearchTransport:
         self.clock = clock or (lambda: datetime.now(UTC))
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if max_response_bytes < 1:
+            raise ValueError("max_response_bytes must be positive")
+        if max_redirects < 0:
+            raise ValueError("max_redirects must be non-negative")
         self.sleeper = sleeper or time.sleep
         self.timeout_seconds = timeout_seconds
+        self.max_response_bytes = max_response_bytes
+        self.max_redirects = max_redirects
         self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
 
-    def _default_fetcher(self, url: str) -> str:
-        request = urllib.request.Request(
-            url,
-            headers={"User-Agent": "ANNE-AI/0.3 (+generic-public-web-research)"},
+    @staticmethod
+    def _resolve_public_addresses(host: str, port: int) -> list[str]:
+        """Resolve a host and reject every non-public destination address."""
+        try:
+            literal = ipaddress.ip_address(host)
+            addresses = [literal]
+        except ValueError:
+            try:
+                records = socket.getaddrinfo(
+                    host, port, type=socket.SOCK_STREAM
+                )
+            except socket.gaierror as exc:
+                raise OSError(f"DNS resolution failed for {host}") from exc
+            addresses = []
+            for record in records:
+                raw_address = record[4][0].split("%", 1)[0]
+                try:
+                    address = ipaddress.ip_address(raw_address)
+                except ValueError as exc:
+                    raise OSError("DNS returned an invalid IP address") from exc
+                if address not in addresses:
+                    addresses.append(address)
+
+        if not addresses:
+            raise OSError(f"no addresses found for {host}")
+        if any(not address.is_global for address in addresses):
+            raise ValueError("web research destination must resolve only to public IPs")
+        return [address.compressed for address in addresses]
+
+    @staticmethod
+    def _validated_url(url: str) -> tuple[str, str, int, str, str]:
+        """Validate URL syntax and restrict outbound requests to standard web ports."""
+        try:
+            parsed = urllib.parse.urlsplit(url)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("invalid web research URL") from exc
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
+            raise ValueError("web research supports only HTTP and HTTPS")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("web research URLs must not contain credentials")
+        if not parsed.hostname:
+            raise ValueError("web research URL must include a hostname")
+        host = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+        default_port = 443 if scheme == "https" else 80
+        actual_port = port or default_port
+        if actual_port != default_port:
+            raise ValueError("web research permits only standard HTTP(S) ports")
+        target = urllib.parse.urlunsplit(
+            ("", "", parsed.path or "/", parsed.query, "")
         )
-        with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-            raw = response.read()
-            if not isinstance(raw, bytes):
-                raise TypeError("web response body must be bytes")
-            return raw.decode("utf-8", errors="replace")
+        host_header = f"[{host}]" if ":" in host else host
+        return scheme, host, actual_port, target, host_header
+
+    def _open_pinned(
+        self, scheme: str, host: str, address: str, port: int
+    ) -> http.client.HTTPConnection:
+        """Open a connection to the validated IP while retaining the TLS host name."""
+        if scheme == "https":
+            class PinnedHTTPSConnection(http.client.HTTPSConnection):
+                def __init__(self) -> None:
+                    super().__init__(
+                        host=host,
+                        port=port,
+                        timeout=self_outer.timeout_seconds,
+                        context=ssl.create_default_context(),
+                    )
+                    self.address = address
+
+                def connect(self) -> None:
+                    sock = socket.create_connection(
+                        (self.address, self.port),
+                        self.timeout,
+                        self.source_address,
+                    )
+                    self.sock = self._context.wrap_socket(
+                        sock, server_hostname=self.host
+                    )
+
+            self_outer = self
+            return PinnedHTTPSConnection()
+
+        class PinnedHTTPConnection(http.client.HTTPConnection):
+            def __init__(self) -> None:
+                super().__init__(host=host, port=port, timeout=self_outer.timeout_seconds)
+                self.address = address
+
+            def connect(self) -> None:
+                self.sock = socket.create_connection(
+                    (self.address, self.port),
+                    self.timeout,
+                    self.source_address,
+                )
+
+        self_outer = self
+        return PinnedHTTPConnection()
+
+    def _default_fetcher(self, url: str) -> str:
+        """Fetch public HTTP(S) content with DNS pinning and strict byte limits."""
+        current_url = url
+        for redirect_count in range(self.max_redirects + 1):
+            scheme, host, port, target, host_header = self._validated_url(current_url)
+            addresses = self._resolve_public_addresses(host, port)
+            connection: http.client.HTTPConnection | None = None
+            last_error: OSError | None = None
+            response: http.client.HTTPResponse | None = None
+            for address in addresses:
+                try:
+                    connection = self._open_pinned(scheme, host, address, port)
+                    connection.request(
+                        "GET",
+                        target,
+                        headers={
+                            "Host": host_header if port in {80, 443} else f"{host_header}:{port}",
+                            "User-Agent": "ANNE-AI/0.3 (+generic-public-web-research)",
+                            "Accept": "text/html,application/json,application/xhtml+xml,"
+                            "application/xml,text/plain;q=0.9,*/*;q=0.1",
+                            "Accept-Encoding": "identity",
+                            "Connection": "close",
+                        },
+                    )
+                    response = connection.getresponse()
+                    break
+                except OSError as exc:
+                    last_error = exc
+                    if connection is not None:
+                        connection.close()
+                    connection = None
+            if response is None or connection is None:
+                raise last_error or OSError("unable to connect to public destination")
+
+            try:
+                if response.status in {301, 302, 303, 307, 308}:
+                    location = response.getheader("Location")
+                    if not location:
+                        raise OSError("redirect response did not include Location")
+                    if redirect_count >= self.max_redirects:
+                        raise OSError("web research redirect limit exceeded")
+                    current_url = urllib.parse.urljoin(current_url, location)
+                    continue
+                if response.status < 200 or response.status >= 300:
+                    raise OSError(f"web research returned HTTP {response.status}")
+
+                content_type = response.getheader("Content-Type", "")
+                media_type = content_type.split(";", 1)[0].strip().lower()
+                allowed_types = {
+                    "application/json",
+                    "application/xhtml+xml",
+                    "application/xml",
+                    "application/rss+xml",
+                    "application/atom+xml",
+                    "application/problem+json",
+                    "application/ld+json",
+                    "text/xml",
+                    "text/plain",
+                }
+                if media_type and not (
+                    media_type.startswith("text/") or media_type in allowed_types
+                ):
+                    raise ValueError(f"unsupported web response content type: {media_type}")
+                content_encoding = response.getheader("Content-Encoding", "identity")
+                if content_encoding.lower() not in {"", "identity"}:
+                    raise ValueError("compressed web responses are not accepted")
+
+                content_length = response.getheader("Content-Length")
+                if content_length:
+                    try:
+                        declared_length = int(content_length)
+                    except ValueError as exc:
+                        raise ValueError("invalid Content-Length header") from exc
+                    if declared_length < 0 or declared_length > self.max_response_bytes:
+                        raise ValueError("web response exceeds configured byte limit")
+
+                chunks: list[bytes] = []
+                total = 0
+                while True:
+                    chunk = response.read(min(64 * 1024, self.max_response_bytes + 1 - total))
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > self.max_response_bytes:
+                        raise ValueError("web response exceeds configured byte limit")
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+                charset = response.headers.get_content_charset() or "utf-8"
+                try:
+                    return raw.decode(charset, errors="replace")
+                except LookupError:
+                    return raw.decode("utf-8", errors="replace")
+            finally:
+                connection.close()
+
+        raise OSError("web research redirect limit exceeded")
 
     def _cache_decision(
         self, entry: _CacheEntry | None, now: datetime
