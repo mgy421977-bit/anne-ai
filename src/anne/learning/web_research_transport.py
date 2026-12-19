@@ -223,21 +223,27 @@ class WebResearchTransport:
     def _open_pinned(
         self, scheme: str, host: str, address: str, port: int
     ) -> http.client.HTTPConnection:
-        """Open a connection to the validated IP while retaining the TLS host name."""
+        """Open a pinned-IP connection while retaining the TLS server name."""
         if scheme == "https":
             class PinnedHTTPSConnection(http.client.HTTPSConnection):
-                def __init__(self) -> None:
+                def __init__(
+                    self,
+                    hostname: str,
+                    destination_ip: str,
+                    destination_port: int,
+                    timeout: float,
+                ) -> None:
                     super().__init__(
-                        host=host,
-                        port=port,
-                        timeout=self_outer.timeout_seconds,
+                        host=hostname,
+                        port=destination_port,
+                        timeout=timeout,
                         context=ssl.create_default_context(),
                     )
-                    self.address = address
+                    self.destination_ip = destination_ip
 
                 def connect(self) -> None:
                     sock = socket.create_connection(
-                        (self.address, self.port),
+                        (self.destination_ip, self.port),
                         self.timeout,
                         self.source_address,
                     )
@@ -245,23 +251,27 @@ class WebResearchTransport:
                         sock, server_hostname=self.host
                     )
 
-            self_outer = self
-            return PinnedHTTPSConnection()
+            return PinnedHTTPSConnection(host, address, port, self.timeout_seconds)
 
         class PinnedHTTPConnection(http.client.HTTPConnection):
-            def __init__(self) -> None:
-                super().__init__(host=host, port=port, timeout=self_outer.timeout_seconds)
-                self.address = address
+            def __init__(
+                self,
+                hostname: str,
+                destination_ip: str,
+                destination_port: int,
+                timeout: float,
+            ) -> None:
+                super().__init__(host=hostname, port=destination_port, timeout=timeout)
+                self.destination_ip = destination_ip
 
             def connect(self) -> None:
                 self.sock = socket.create_connection(
-                    (self.address, self.port),
+                    (self.destination_ip, self.port),
                     self.timeout,
                     self.source_address,
                 )
 
-        self_outer = self
-        return PinnedHTTPConnection()
+        return PinnedHTTPConnection(host, address, port, self.timeout_seconds)
 
     def _default_fetcher(self, url: str) -> str:
         """Fetch public HTTP(S) content with DNS pinning and strict byte limits."""
