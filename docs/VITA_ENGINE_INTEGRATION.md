@@ -2,39 +2,48 @@
 
 ## Implemented path
 
-The guarded ANNE tool `vita_engine_assess` invokes the real local VITA
-`energy.solar.SolarEngine.calculate_ges` implementation and wraps its unchanged
-result with `core.anne_contract_adapter`.
+The guarded ANNE tool `vita_engine_assess` invokes existing local VITA modules
+and wraps their unchanged results with `core.anne_contract_adapter`.
 
-Configure a trusted VITA Engine checkout with `VITA_ENGINE_PATH` or pass
+Configure a trusted VITA checkout with `VITA_ENGINE_PATH` or pass
 `vita_engine_path` to `AnneAgent`. The integration does not download code,
 start a service, or expose a network endpoint.
 
-The current stable VITA main snapshot is pinned in the cross-repository CI
-workflow. The integration test calls the guarded ANNE tool, checks the real
-calculation output and both SHA-256 hashes, then tampers with the result and
-confirms that VITA contract evaluation fails closed.
+The cross-repository workflow checks out VITA at pinned commit
+`9cc5f7ce9ff53cc410b475f53d02c4152b48b463` and tests the actual guarded ANNE
+tool path on Linux and Windows. Tests verify input/result hashes and confirm
+that tampering with a result causes contract evaluation to fail.
 
-## Current operation scope
+## Enabled operations from the pinned VITA main snapshot
 
-Only `solar_assess` is enabled because this is the deterministic operation
-available in the pinned VITA main snapshot. Carbon, TR ETS and taxonomy
-operations are intentionally rejected by this bridge until their corresponding
-VITA implementation and callable adapter are merged and tested. Do not infer
-that those operations are connected merely because draft branches exist.
+- `solar_assess`: existing `energy.solar.SolarEngine.calculate_ges`.
+- `compliance_assess`: existing `compliance.AssessmentService.assess`, including
+  energy-manager threshold screening and the TR ETS readiness pre-check.
+- `emission_scope2_electricity_assess`: existing
+  `compliance.EmissionEngine.calculate_scope_2_electricity`. Only years and
+  grid connections present in the VITA factor table are accepted.
+
+## Explicitly unavailable
+
+- `taxonomy_screen` is rejected. The pinned VITA main snapshot does not expose
+  a green-taxonomy engine. Draft branches are not treated as production code.
+- Scope 1 fuel emissions are not exposed by this bridge because the pinned
+  default factor table does not contain validated factors for those fuels.
+- TR ETS pre-check uses the user-supplied `emissions_capacity_tco2e`; it does
+  not independently calculate that capacity or issue an official scope/permit
+  decision.
 
 ## Authority and engineering boundary
 
-Every result is a preliminary estimate. ANNE returns
-`human_review_required=true` and `authorization=NOT_GRANTED`. The bridge
-does not issue engineering approval, authorize construction, approve an
-investment, or execute an external action. Missing catalog/version metadata
+Every result is preliminary. ANNE returns `human_review_required=true` and
+`authorization=NOT_GRANTED`. The bridge does not issue engineering approval,
+legal compliance certification, construction authorization, investment
+approval, or execute an external action. Missing catalog/version metadata
 remains visible as a review finding rather than being fabricated.
 
 ## Validation
 
 - Unit tests cover local checkout validation and allow-list rejection.
-- Cross-repository CI checks out a pinned VITA commit and runs the actual ANNE
-  guarded-tool path on Linux and Windows.
-- This CI does not replace a run on the user's configured Windows workstation
-  or engineering acceptance of a real project input.
+- Cross-repository CI runs the real guarded-tool integration on Linux and Windows.
+- This CI does not replace a run on the user's configured workstation or
+  engineering/legal acceptance of real project data.
