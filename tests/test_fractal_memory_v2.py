@@ -192,3 +192,71 @@ def test_query_freshness_uses_evidence_retrieval_time_after_sealing(tmp_path):
 
     assert result.selected_tier == "L1"
     assert result.freshness is False
+
+
+def test_repeated_l3_ingestion_accumulates_new_sources_idempotently(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    first = engine.ingest_l3(
+        "technical_engineering",
+        "incremental",
+        {"value": 42},
+        [evidence("official", 1)],
+    )
+    second = engine.ingest_l3(
+        "technical_engineering",
+        "incremental",
+        {"value": 42},
+        [evidence("official", 1), evidence("peer", 1)],
+    )
+    third = engine.ingest_l3(
+        "technical_engineering",
+        "incremental",
+        {"value": 42},
+        [evidence("peer", 1)],
+    )
+
+    assert first == second == third
+    rows = engine.conn.execute(
+        "SELECT source_id FROM memory_evidence WHERE record_id=? ORDER BY source_id",
+        (first,),
+    ).fetchall()
+    assert [row[0] for row in rows] == ["source-official-1", "source-peer-1"]
+    events = engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_events WHERE record_id=? AND event_type='INGEST_L3_EVIDENCE'",
+        (first,),
+    ).fetchone()[0]
+    assert events == 1
+
+
+def test_incremental_evidence_never_mutates_a_sealed_l1_record(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    sealed_id = engine.ingest_l3(
+        "technical_engineering",
+        "sealed-rule",
+        {"value": 42},
+        [evidence("official", 1), evidence("peer", 1), evidence("peer", 2)],
+    )
+    assert engine.evaluate_promotion_l2(sealed_id)
+    assert engine.propose_seal_candidate(sealed_id)
+    engine.approve_seal(sealed_id, "architect-1", "ARCHITECT")
+
+    candidate_id = engine.ingest_l3(
+        "technical_engineering",
+        "sealed-rule",
+        {"value": 42},
+        [evidence("independent-lab", 1)],
+    )
+
+    assert candidate_id != sealed_id
+    sealed = engine._row(sealed_id)
+    candidate = engine._row(candidate_id)
+    assert sealed["memory_tier"] == "L1"
+    assert sealed["status"] == "SEALED"
+    assert candidate["memory_tier"] == "L3"
+    assert candidate["status"] == "CANDIDATE"
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (sealed_id,)
+    ).fetchone()[0] == 3
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (candidate_id,)
+    ).fetchone()[0] == 1
