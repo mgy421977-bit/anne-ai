@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
 from anne.compute import HybridComputeRouter, PrivacyLevel, TaskProfile
@@ -48,7 +51,12 @@ def test_kaggle_result_requires_matching_input() -> None:
     assert result.input_matched
     assert result.output_hashed
     assert result.verified is False
-    assert result.output_sha256
+    expected_output = json.dumps(
+        {"value": 42}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    assert result.output_sha256 == hashlib.sha256(
+        expected_output.encode("utf-8")
+    ).hexdigest()
     # Legacy API remains available but cannot certify an untrusted worker.
     legacy = HybridComputeRouter.verify_kaggle_result(
         package, {"value": 42}, package.input_sha256
