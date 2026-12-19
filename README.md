@@ -509,6 +509,9 @@ git clone https://github.com/mgy421977-bit/anne-ai.git
 cd anne-ai
 python -m pip install -e ".[dev]"
 
+# Zero-dependency local text entry point; no API key required
+python -m anne.text_cli
+
 # Example pipeline
 python examples/basic_pipeline.py
 
@@ -523,6 +526,11 @@ python benchmarks/scripts/run_anla_ablation.py
 ```
 
 Published benchmark artifacts live under `benchmarks/results/`.
+
+`python -m anne.text_cli` is the zero-dependency, no-API-key entry point for a
+local text session. The `create_offline_agent` example below is a separate
+local-model path: it requires a running OpenAI-compatible model server (for
+example, port `8080`) or Ollama on port `11434`.
 
 Recommended local checks before merging a change:
 

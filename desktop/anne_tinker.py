@@ -100,7 +100,7 @@ class AnneTinker(tk.Tk):
         self.provider.set(os.getenv("ANNE_PROVIDER", "OpenRouter Free"))
         self.api_key.insert(0, os.getenv("OPENROUTER_API_KEY", ""))
         self.github_token.insert(0, os.getenv("GITHUB_TOKEN", ""))
-        self.repository.insert(0, os.getenv("ANNE_REPOSITORY", "mgy421977-bit/anne"))
+        self.repository.insert(0, os.getenv("ANNE_REPOSITORY", "mgy421977-bit/anne-ai"))
         self.model.insert(0, os.getenv("ANNE_OPENROUTER_MODEL", DEFAULT_OR_MODEL))
 
     def _update_provider_fields(self) -> None:

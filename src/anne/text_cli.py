@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
+
+from anne.core.cognitive_orchestrator import OrchestrationResult
 from anne.core.decision_loop import DecisionLoop
 from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.response_surface import ResponseComposer
@@ -15,13 +19,40 @@ class LocalTextThinker:
     def __init__(self) -> None:
         self.loop = DecisionLoop()
         self.composer = ResponseComposer()
+        self.last_result: OrchestrationResult | None = None
 
     def think(self, text: str) -> str:
-        return self.composer.compose(text, self.loop.run_cognitive(text))
+        self.last_result = self.loop.run_cognitive(text)
+        return self.composer.compose(text, self.last_result)
 
 
-def main() -> None:
+def _trace_summary(result: OrchestrationResult) -> str:
+    """Format the concise optional trace block for one local response."""
+    output = result.state.output if result.state is not None else {}
+    verdict = output.get("verdict", "FAIL_FAST" if not result.fail_fast.passed else "UNKNOWN")
+    lines = [
+        "[ANNE TRACE]",
+        f"STATUS: {result.status}",
+        f"VERDICT: {verdict}",
+        f"FACTUAL_STATUS: {output.get('factual_status', 'unverified')}",
+        f"STAGE_TRACE: {' > '.join(result.stage_trace) or '-'}",
+        f"TRACE_STOP_REASON: {result.stop_reason or '-'}",
+    ]
+    notice = output.get("note")
+    if isinstance(notice, str) and "SFT" in notice:
+        lines.append(f"SFT: {notice}")
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Run a local text session with bounded MİTOS research routing."""
+    parser = argparse.ArgumentParser(description="Run the local ANNE text client.")
+    parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="print a concise cognitive trace after each local response",
+    )
+    args = parser.parse_args(argv)
     thinker = MitosTextThinker(LocalTextThinker(), memory=FractalMemoryEngine("anne_fhm.db"))
     print("ANNE AI — Yazılı Prototip")
     print("Basit sorular yerelde, güncel/araştırma soruları MİTOS ile web’de işlenir.")
@@ -52,6 +83,10 @@ def main() -> None:
                 else ""
             )
             print(f"ANNE > {response.text}{suffix}\n")
+            if args.trace and isinstance(thinker.local_thinker, LocalTextThinker):
+                result = thinker.local_thinker.last_result
+                if result is not None:
+                    print(f"{_trace_summary(result)}\n")
         except Exception as exc:  # noqa: BLE001 - keep interactive client alive
             print(f"ANNE > İşlemi tamamlayamadım: {type(exc).__name__}: {exc}\n")
 
