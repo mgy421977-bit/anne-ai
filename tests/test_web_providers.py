@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+import json
+import sys
+
 from anne.learning.web_providers import (
     AgentReachProvider,
     CommandResearchProvider,
@@ -17,29 +22,64 @@ def test_patchright_provider_fails_closed_without_configuration() -> None:
     assert provider.research("anything") == ()
 
 
-def test_command_provider_parses_bounded_jsonl(monkeypatch) -> None:
-    monkeypatch.setenv("ANNE_AGENT_REACH_COMMAND", "fake-research")
-    provider = AgentReachProvider(limits=ProviderLimits(max_items=1))
+def test_command_provider_parses_bounded_jsonl() -> None:
+    row = {
+        "claim": "claim-a",
+        "provenance": "https://example.com/a",
+        "passage": "passage-a",
+        "confidence": 0.8,
+    }
+    script = "import json; print(json.dumps(" + repr(row) + "))"
+    provider = CommandResearchProvider(
+        name="fixture",
+        command=[sys.executable, "-c", script],
+        limits=ProviderLimits(max_items=1),
+    )
 
-    class Result:
-        returncode = 0
-        stdout = (
-            '{"claim":"claim-a","provenance":"https://example.com/a",'
-            '"passage":"passage-a","confidence":0.8}\n'
-            '{"claim":"claim-b","provenance":"https://example.com/b"}'
-        )
-        stderr = ""
-
-    def fake_run(*args, **kwargs):
-        assert args[0] == ["fake-research", "question"]
-        assert kwargs["shell"] is False
-        return Result()
-
-    monkeypatch.setattr("anne.learning.web_providers.subprocess.run", fake_run)
     items = provider.research("question")
+
     assert len(items) == 1
     assert items[0].provenance == "https://example.com/a"
     assert items[0].confidence == 0.8
+
+
+def test_command_provider_caps_total_stdout_bytes() -> None:
+    provider = CommandResearchProvider(
+        name="fixture",
+        command=[sys.executable, "-c", "import sys; sys.stdout.write('x' * 200000)"],
+        limits=ProviderLimits(max_output_bytes=1024, timeout_seconds=3),
+    )
+
+    assert provider.research("question") == ()
+
+
+def test_command_provider_rejects_overlong_query_before_execution() -> None:
+    provider = CommandResearchProvider(
+        name="fixture",
+        command=[sys.executable, "-c", "raise SystemExit(99)"],
+        limits=ProviderLimits(max_query_chars=4),
+    )
+
+    assert provider.research("query is too long") == ()
+
+
+def test_command_provider_fails_closed_on_timeout() -> None:
+    provider = CommandResearchProvider(
+        name="fixture",
+        command=[sys.executable, "-c", "import time; time.sleep(2)"],
+        limits=ProviderLimits(timeout_seconds=0.1),
+    )
+
+    assert provider.research("question") == ()
+
+
+def test_provider_limits_reject_invalid_command_bounds() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="command query/output"):
+        ProviderLimits(max_query_chars=0)
+    with pytest.raises(ValueError, match="command query/output"):
+        ProviderLimits(max_output_bytes=0)
 
 
 def test_registry_deduplicates_across_providers() -> None:
@@ -91,6 +131,7 @@ def test_registry_enforces_total_bound() -> None:
 
     registry = ResearchProviderRegistry((Provider(),), max_total_items=2)
     assert len(registry.research("q")) == 2
+
 
 def test_web_researcher_consumes_external_registry() -> None:
     from anne.learning.web_research import WebResearcher
