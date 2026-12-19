@@ -310,7 +310,7 @@ class VitaEngineTool:
             },
         )
         facility_type = values["facility_type"]
-        if facility_type not in {
+        if not isinstance(facility_type, str) or facility_type not in {
             "industrial",
             "public_building",
             "commercial_building",
@@ -360,12 +360,16 @@ class VitaEngineTool:
             data_quality = item.get("data_quality", "invoiced")
             if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
                 raise ValueError(f"energy[{index}].data_quality is not supported.")
+            facility_id = item.get("facility_id", "")
+            note = item.get("note", "")
+            if not isinstance(facility_id, str) or not isinstance(note, str):
+                raise ValueError(f"energy[{index}] facility_id and note must be strings.")
             normalized = {
                 "source": self._nonempty_string(item["source"], f"energy[{index}].source"),
                 "quantity": self._finite_number(item["quantity"], f"energy[{index}].quantity"),
                 "unit": self._nonempty_string(item["unit"], f"energy[{index}].unit"),
                 "period": self._nonempty_string(item["period"], f"energy[{index}].period"),
-                "facility_id": item.get("facility_id", ""),
+                "facility_id": facility_id,
                 "evidence_ids": self._string_tuple(
                     item.get("evidence_ids", ()), f"energy[{index}].evidence_ids"
                 ),
@@ -375,7 +379,7 @@ class VitaEngineTool:
                     f"energy[{index}].lower_heating_value_mj_per_unit",
                     optional=True,
                 ),
-                "note": item.get("note", ""),
+                "note": note,
             }
             energy_items.append(energy_type(**normalized))
             energy_snapshot.append(normalized)
@@ -472,7 +476,7 @@ class VitaEngineTool:
         if isinstance(year, bool) or not isinstance(year, int):
             raise ValueError("year must be an integer.")
         connection = values.get("connection", "distribution")
-        if connection not in {"distribution", "transmission"}:
+        if not isinstance(connection, str) or connection not in {"distribution", "transmission"}:
             raise ValueError("connection must be distribution or transmission.")
         models = self._module("compliance.models")
         emission_module = self._module("compliance.emission_engine")
@@ -481,15 +485,19 @@ class VitaEngineTool:
         data_quality = values.get("data_quality", "invoiced")
         if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
             raise ValueError("data_quality is not supported.")
+        facility_id = values.get("facility_id", "")
+        note = values.get("note", "")
+        if not isinstance(facility_id, str) or not isinstance(note, str):
+            raise ValueError("facility_id and note must be strings.")
         normalized = {
             "source": self._nonempty_string(values["source"], "source"),
             "quantity": self._finite_number(values["quantity"], "quantity"),
             "unit": self._nonempty_string(values["unit"], "unit"),
             "period": self._nonempty_string(values["period"], "period"),
-            "facility_id": values.get("facility_id", ""),
+            "facility_id": facility_id,
             "evidence_ids": self._string_tuple(values.get("evidence_ids", ()), "evidence_ids"),
             "data_quality": data_quality,
-            "note": values.get("note", ""),
+            "note": note,
         }
         energy_item = energy_type(**normalized)
         engine = engine_type()
