@@ -128,9 +128,10 @@ def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> Non
 
 def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
     memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = FakeResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
-        FakeResearcher(),
+        researcher,
         ResearchConsentStore(tmp_path / "preferences.json"),
         memory,
     )
@@ -202,7 +203,10 @@ def test_bounded_follow_up_research_closes_an_evidence_gap(tmp_path) -> None:
         memory,
     )
     response = thinker.respond("Paris hakkında kaynaklı araştırma yap", research_approved=True)
-    assert researcher.calls == 2
+    assert researcher.calls == 2, (
+        f"calls={researcher.calls}; action={response.decision_action}; "
+        f"trace={response.decision_trace}"
+    )
     assert response.verification_status == "verified"
     assert response.memory_tier == "L2"
     assert len(response.sources) >= 2
