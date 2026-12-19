@@ -1051,6 +1051,8 @@ class FractalMemoryEngine:
             self._detect_conflicts(record_id, domain, key)
             self._event(record_id, "INGEST_L3", "SYSTEM", None, "CANDIDATE", {})
         return record_id
+
+
     @staticmethod
     def _evidence_identity(item: dict[str, Any]) -> tuple[str, ...]:
         """Stable source identity; retrieval time is deliberately excluded."""
