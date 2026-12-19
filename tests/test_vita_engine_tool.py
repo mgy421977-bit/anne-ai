@@ -47,7 +47,7 @@ def test_vita_tool_rejects_unknown_request_and_input_fields(tmp_path: Path) -> N
                 "extra": True,
             }
         )
-    with pytest.raises(ValueError, match="Unsupported VITA input fields"):
+    with pytest.raises(ValueError, match="Unsupported input fields"):
         tool.execute(
             {
                 "request_id": "test-3",
