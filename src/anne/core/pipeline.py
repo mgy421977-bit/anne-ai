@@ -120,18 +120,36 @@ class AnnePipeline:
     def gor(self, state: CognitiveState, hypotheses: Sequence[Hypothesis]) -> CognitiveState:
         if not hypotheses:
             return state
-        best = hypotheses[0]
-        state.attention_focus = best.claim
-        state.priority_score = best.probability
-        lowest = hypotheses[-1]
-        if lowest.probability < 0.3:
-            state.low_prob_preserved.append(
-                {
-                    "hypothesis": lowest.claim,
-                    "probability": lowest.probability,
-                    "note": "Low probability – preserved",
-                }
-            )
+        # The orchestrator places ANNE's selected candidate first. Compare the
+        # complete candidate set for low-probability preservation and trace data.
+        selected = hypotheses[0]
+        state.attention_focus = selected.claim
+        state.priority_score = selected.probability
+        lowest = min(hypotheses, key=lambda item: item.probability)
+        for item in hypotheses:
+            if item.probability < 0.3 and not any(
+                preserved.get("hypothesis") == item.claim
+                for preserved in state.low_prob_preserved
+            ):
+                state.low_prob_preserved.append(
+                    {
+                        "hypothesis": item.claim,
+                        "probability": item.probability,
+                        "note": "Low probability – preserved",
+                    }
+                )
+        state.context_map["gor_comparison"] = {
+            "candidate_count": len(hypotheses),
+            "selected_claim": selected.claim,
+            "selected_probability": selected.probability,
+            "lowest_probability": lowest.probability,
+            "probability_spread": max(
+                item.probability for item in hypotheses
+            ) - lowest.probability,
+            "low_probability_preserved": sum(
+                item.probability < 0.3 for item in hypotheses
+            ),
+        }
         if state.related_memories:
             scores = [m[1] for m in state.related_memories if m[1]]
             if scores:
