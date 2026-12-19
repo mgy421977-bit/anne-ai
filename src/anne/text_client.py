@@ -193,7 +193,7 @@ class MitosTextThinker:
 
                 claim_hash = hashlib.sha256(claim.encode("utf-8")).hexdigest()[:12]
                 decision = self.decision_loop.run(
-                    claim,
+                    question,
                     claim=claim,
                     hypothesis=Hypothesis(
                         id=f"mitos_research_{claim_hash}",
@@ -258,7 +258,8 @@ class MitosTextThinker:
                     or research_round != 0
                     or not retryable_status
                     or hard_stop
-                    or decision.action == "ABSTAIN"
+                    or decision.verdict in {"FAIL_FAST", "ABSTAIN", "REVIEW"}
+                    or decision.action in {"HALT", "ABSTAIN", "REVIEW"}
                 ):
                     break
 
