@@ -249,3 +249,37 @@ def test_command_provider_timeout_terminates_descendant_processes(tmp_path) -> N
         time.sleep(0.05)
     else:
         raise AssertionError("timed-out worker left its child process running")
+
+
+def test_command_provider_timeout_terminates_windows_descendants(tmp_path) -> None:
+    import os
+    import subprocess
+
+    import pytest
+
+    if os.name != "nt":
+        pytest.skip("Windows process-tree termination check")
+
+    pid_file = tmp_path / "child.pid"
+    child = "import time; time.sleep(30)"
+    script = (
+        "import pathlib,subprocess,sys,time; "
+        f"child=subprocess.Popen([sys.executable,'-c',{child!r}]); "
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid)); "
+        "time.sleep(30)"
+    )
+    provider = CommandResearchProvider(
+        name="fixture",
+        command=[sys.executable, "-c", script],
+        limits=ProviderLimits(timeout_seconds=1.0),
+    )
+
+    assert provider.research("question") == ()
+    child_pid = int(pid_file.read_text())
+    task_list = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {child_pid}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert str(child_pid) not in task_list.stdout
