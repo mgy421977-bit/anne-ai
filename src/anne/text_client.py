@@ -188,7 +188,12 @@ class MitosTextThinker:
             )
             decision_actions.append(decision.action)
             if decision.trace is not None:
-                decision_traces.append(decision.trace.as_dict())
+                trace_record = decision.trace.as_dict()
+                trace_record["decision_status"] = decision.status
+                trace_record["decision_action"] = decision.action
+                trace_record["decision_verdict"] = decision.verdict
+                trace_record["decision_reason"] = decision.reason
+                decision_traces.append(trace_record)
 
             if not EvidenceGate.allows_decision(
                 required=True,
@@ -404,7 +409,7 @@ class MitosTextThinker:
         verified, verifications, traces, status, action = self._evaluate_research(
             text, evidence
         )
-        answer = self.researcher.answer(text, list(verified)) if verified else ""
+        answer = (self.researcher.answer(text, list(verified)) or "") if verified else ""
         verified_claims = tuple(
             dict.fromkeys(item.claim for item in verified if item.claim)
         )
@@ -418,8 +423,9 @@ class MitosTextThinker:
             verified_claims=verified_claims,
         )
         memory_tier = None
-        if record_id is not None and self.memory is not None and verified:
-            self.memory.evaluate_promotion_l2(record_id)
+        if record_id is not None and self.memory is not None:
+            if verified:
+                self.memory.evaluate_promotion_l2(record_id)
             memory_tier = self.memory._row(record_id)["memory_tier"]
         sources = tuple(
             dict.fromkeys(
