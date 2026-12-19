@@ -906,11 +906,65 @@ class FractalMemoryEngine:
         existing = self.conn.execute(
             "SELECT record_id FROM memory_records "
             "WHERE domain=? AND record_key=? AND content_hash=? "
-            "AND status NOT IN ('ARCHIVED','REVOKED') LIMIT 1",
+            "AND memory_tier='L3' AND status='CANDIDATE' LIMIT 1",
             (domain, key, content_hash),
         ).fetchone()
         if existing is not None:
-            return str(existing[0])
+            existing_id = str(existing[0])
+            stored_evidence = self.conn.execute(
+                "SELECT source_id,source_type,independence_group,evidence_kind,provenance "
+                "FROM memory_evidence WHERE record_id=?",
+                (existing_id,),
+            ).fetchall()
+            seen_sources = {
+                tuple(str(value) for value in row) for row in stored_evidence
+            }
+            added = 0
+            with self.conn:
+                for item in clean_evidence:
+                    required = (
+                        "source_id",
+                        "source_type",
+                        "independence_group",
+                        "evidence_kind",
+                        "provenance",
+                    )
+                    if any(not str(item.get(field, "")).strip() for field in required):
+                        raise ValueError(
+                            "evidence requires source, type, independence group, kind and provenance"
+                        )
+                    identity = tuple(
+                        str(item[field])
+                        for field in (
+                            "source_id",
+                            "source_type",
+                            "independence_group",
+                            "evidence_kind",
+                            "provenance",
+                        )
+                    )
+                    if identity in seen_sources:
+                        continue
+                    self._insert_evidence(existing_id, item, now)
+                    seen_sources.add(identity)
+                    added += 1
+                if added:
+                    record = self._row(existing_id)
+                    filters = record["anne_ai_filter"]
+                    filters["provenance_complete"] = True
+                    self.conn.execute(
+                        "UPDATE memory_records SET filter_json=?, updated_at=? WHERE record_id=?",
+                        (canonical_json(filters), now, existing_id),
+                    )
+                    self._event(
+                        existing_id,
+                        "INGEST_L3_EVIDENCE",
+                        "SYSTEM",
+                        "CANDIDATE",
+                        "CANDIDATE",
+                        {"added_evidence": added},
+                    )
+            return existing_id
         with self.conn:
             self.conn.execute(
                 "INSERT INTO memory_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
