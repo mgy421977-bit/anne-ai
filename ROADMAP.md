@@ -3,7 +3,7 @@
 **Policy:** Milestones are engineering deliverables, not product promises.  
 **Rule:** No public claim of “hallucination solved” or “AGI” until the matching benchmark row is green and published under benchmarks/results/.
 
-Last updated: 2026-10-02
+Last updated: 2026-12-19
 
 ---
 
@@ -138,3 +138,24 @@ These may live under papers/whitepaper/ and research/open_questions/ without imp
 2. Log scope changes under research/decision_logs/.  
 3. Keep README status table in sync with this roadmap.  
 4. Keep MITOS research claims separate from implemented capabilities until the corresponding experiment is reproducible.
+
+
+## Current execution snapshot — 2026-12-19
+
+The project remains **v0.1.0 Research Preview**. There is no published GitHub release to justify changing the package version; `pyproject.toml` therefore retains `0.1.0`. The canonical project URLs now point to `mgy421977-bit/anne-ai`.
+
+The following changes are being validated in stacked, unmerged pull requests. A green CI result is not a merge or a production deployment.
+
+| Workstream | Evidence | Current boundary |
+|---|---|---|
+| Outbound research transport security | [PR #170](https://github.com/mgy421977-bit/anne-ai/pull/170): 712 passed, 3 skipped; Ruff, mypy, integrity and Windows provider-safety jobs green | Built-in HTTP(S) transport is hardened. Agent-Reach/Patchright remain explicit opt-in external processes; their egress is not sandboxed by this transport. No external penetration test is claimed. |
+| FHM evidence accumulation and GÖR comparison | [PR #172](https://github.com/mgy421977-bit/anne-ai/pull/172): 717 passed, 2 skipped | Incremental evidence ingestion and comparative candidate attention are implemented in the PR branch. Memory stores are still not unified into one canonical lifecycle. |
+| Real VITA execution | [PR #174](https://github.com/mgy421977-bit/anne-ai/pull/174): 721 passed, 6 skipped; cross-repository integration 4/4 on Linux and 4/4 on Windows | ANNE invokes existing VITA solar, compliance/TR ETS pre-check, and Scope 2 electricity engines. Green taxonomy and Scope 1 fuel factors are not exposed by the pinned VITA main snapshot. Results remain review-only. |
+| Canonical MITOS research | [PR #175](https://github.com/mgy421977-bit/anne-ai/pull/175) | Research claims are routed through DecisionLoop, EvidenceGate, supplied evidence and metacognitive trace; a single bounded follow-up retrieval is being validated. Final CI is pending. |
+| Hybrid compute honesty | PR #170 | Kaggle input/package correlation and output hashing are distinguished from verified computation; `KaggleResult.verified` remains false. No live Kaggle worker authentication or remote execution attestation is claimed. |
+| ANLA measurement | Existing ablation scaffold | The 30-item fixture remains a heuristic regression scaffold, not a production hallucination metric or held-out efficacy benchmark. |
+| POV-GATE | No corresponding physical/mathematical/industrial gate implementation was found in the reviewed ANNE source tree | VITA contract evaluation checks contract integrity and metadata; it is not POV-GATE and does not prove physical or industrial correctness. No new module was added under the no-architecture-expansion rule. |
+
+**Merge state:** PRs #170, #172, #174 and #175 are unmerged. PR #173 was closed as superseded by the broader FHM/GÖR PR #172. Do not describe the work as deployed or v1.0 complete.
+
+**Target-machine gap:** GitHub Actions covers Linux and Windows, but no installation or end-to-end run has yet been performed on the user's configured workstation. That remains a release acceptance item.
