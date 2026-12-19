@@ -412,7 +412,19 @@ class CognitiveOrchestrator:
                 )
                 state.context_map["candidate_evidence_status"] = selected.evidence_status
                 state.context_map["candidate_score_origin"] = selected.score_origin
-                state = self.pipeline.gor(state, [hypothesis])
+                gor_hypotheses = [hypothesis]
+                gor_hypotheses.extend(
+                    Hypothesis(
+                        id=f"{cycle_id}:{candidate.id}",
+                        topic=candidate.goal[:48],
+                        claim=candidate.claim,
+                        probability=candidate.probability,
+                        source=f"MITOS:{candidate.evidence_status}",
+                    )
+                    for candidate in candidates
+                    if candidate.id != selected.id
+                )
+                state = self.pipeline.gor(state, gor_hypotheses)
                 trace.append("GÖR")
                 trace.append("ANLA")
                 state = self.pipeline.anla(

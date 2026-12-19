@@ -192,3 +192,180 @@ def test_query_freshness_uses_evidence_retrieval_time_after_sealing(tmp_path):
 
     assert result.selected_tier == "L1"
     assert result.freshness is False
+
+
+def test_same_payload_accumulates_independent_evidence_across_calls(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    first = engine.ingest_l3(
+        "regulatory_tax", "incremental", {"amount": 10}, [evidence("official", 1)]
+    )
+    second = engine.ingest_l3(
+        "regulatory_tax", "incremental", {"amount": 10}, [evidence("peer", 1)]
+    )
+    third = engine.ingest_l3(
+        "regulatory_tax", "incremental", {"amount": 10}, [evidence("peer", 2)]
+    )
+
+    assert first == second == third
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (first,)
+    ).fetchone()[0] == 3
+    assert engine.evaluate_promotion_l2(first)
+
+
+def test_duplicate_source_refreshes_retrieval_time_without_duplicate_evidence(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    old_time = (datetime.now(UTC) - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+    new_time = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    source = evidence("official", 1)
+
+    record_id = engine.ingest_l3(
+        "market_pricing", "refresh", {"price": 10}, [source], retrieved_at=old_time
+    )
+    same_id = engine.ingest_l3(
+        "market_pricing", "refresh", {"price": 10}, [source], retrieved_at=new_time
+    )
+
+    assert same_id == record_id
+    rows = engine.conn.execute(
+        "SELECT retrieved_at FROM memory_evidence WHERE record_id=?", (record_id,)
+    ).fetchall()
+    assert len(rows) == 1
+    assert rows[0][0] == new_time
+
+
+def test_l2_verified_record_can_accumulate_new_evidence(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "regulatory_tax",
+        "l2_incremental",
+        {"amount": 10},
+        [evidence("official", 1), evidence("peer", 1), evidence("peer", 2)],
+    )
+    assert engine.evaluate_promotion_l2(record_id)
+    assert engine._row(record_id)["memory_tier"] == "L2"
+
+    same_id = engine.ingest_l3(
+        "regulatory_tax", "l2_incremental", {"amount": 10}, [evidence("official", 2)]
+    )
+
+    assert same_id == record_id
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (record_id,)
+    ).fetchone()[0] == 4
+    assert engine._row(record_id)["status"] == "VERIFIED"
+
+
+def test_sealed_l1_is_immutable_and_new_evidence_starts_a_candidate(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    original_evidence = [
+        evidence("official", 1),
+        evidence("peer", 1),
+        evidence("peer", 2),
+    ]
+    sealed_id = engine.ingest_l3(
+        "technical_engineering", "sealed_incremental", {"value": 7}, original_evidence
+    )
+    assert engine.evaluate_promotion_l2(sealed_id)
+    assert engine.propose_seal_candidate(sealed_id)
+    engine.approve_seal(sealed_id, "architect-1", "ARCHITECT")
+
+    before = engine._row(sealed_id)
+    before_evidence = engine.conn.execute(
+        "SELECT source_id,retrieved_at FROM memory_evidence WHERE record_id=? ORDER BY source_id",
+        (sealed_id,),
+    ).fetchall()
+
+    candidate_id = engine.ingest_l3(
+        "technical_engineering",
+        "sealed_incremental",
+        {"value": 7},
+        [evidence("peer", 3)],
+    )
+
+    assert candidate_id != sealed_id
+    candidate = engine._row(candidate_id)
+    assert candidate["memory_tier"] == "L3"
+    assert candidate["status"] == "CANDIDATE"
+    assert engine._row(sealed_id)["status"] == "SEALED"
+    assert engine._row(sealed_id)["updated_at"] == before["updated_at"]
+    assert engine.conn.execute(
+        "SELECT source_id,retrieved_at FROM memory_evidence WHERE record_id=? ORDER BY source_id",
+        (sealed_id,),
+    ).fetchall() == before_evidence
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (candidate_id,)
+    ).fetchone()[0] == 1
+
+
+def test_reingesting_only_existing_sealed_evidence_does_not_create_candidate(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    sources = [
+        evidence("official", 1),
+        evidence("peer", 1),
+        evidence("peer", 2),
+    ]
+    sealed_id = engine.ingest_l3(
+        "technical_engineering", "sealed_idempotent", {"value": 8}, sources
+    )
+    assert engine.evaluate_promotion_l2(sealed_id)
+    assert engine.propose_seal_candidate(sealed_id)
+    engine.approve_seal(sealed_id, "architect-1", "ARCHITECT")
+
+    repeated_id = engine.ingest_l3(
+        "technical_engineering", "sealed_idempotent", {"value": 8}, sources
+    )
+
+    assert repeated_id == sealed_id
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_records WHERE domain=? AND record_key=?",
+        ("technical_engineering", "sealed_idempotent"),
+    ).fetchone()[0] == 1
+
+
+def test_invalid_incremental_evidence_rolls_back_without_partial_append(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "technical_engineering",
+        "incremental_rollback",
+        {"value": 9},
+        [evidence("official", 1)],
+    )
+
+    with pytest.raises(ValueError):
+        engine.ingest_l3(
+            "technical_engineering",
+            "incremental_rollback",
+            {"value": 9},
+            [evidence("peer", 1), {"source_id": "incomplete"}],
+        )
+
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (record_id,)
+    ).fetchone()[0] == 1
+    assert engine._row(record_id)["status"] == "CANDIDATE"
+
+
+def test_incremental_stale_evidence_updates_freshness_filter(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "technical_engineering",
+        "stale_incremental",
+        {"value": 10},
+        [evidence("official", 1)],
+    )
+    stale_time = (
+        datetime.now(UTC) - timedelta(days=181)
+    ).isoformat().replace("+00:00", "Z")
+
+    engine.ingest_l3(
+        "technical_engineering",
+        "stale_incremental",
+        {"value": 10},
+        [{**evidence("peer", 1), "retrieved_at": stale_time}],
+    )
+
+    record = engine._row(record_id)
+    result = engine.query_fractal("technical_engineering", "stale_incremental")
+    assert record["anne_ai_filter"]["freshness_valid"] is False
+    assert result.freshness is False

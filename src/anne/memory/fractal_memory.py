@@ -870,6 +870,11 @@ class FractalMemoryEngine:
         *,
         retrieved_at: str | None = None,
     ) -> str:
+        """Ingest a payload and accumulate distinct evidence without mutating sealed L1.
+
+        Repeated source observations are deduplicated by stable identity; a
+        later retrieval refreshes that source's retrieval timestamp.
+        """
         if not domain.strip() or not key.strip():
             raise ValueError("domain and key are required")
         if not isinstance(payload, dict) or len(canonical_json(payload)) > 1_000_000:
@@ -890,7 +895,16 @@ class FractalMemoryEngine:
             "anne_ai_filter": {
                 "truth_confidence": 0.0,
                 "source_independence": 0.0,
-                "freshness_valid": True,
+                "freshness_valid": (
+                    all(
+                        self._freshness_valid(
+                            domain, str(item.get("retrieved_at") or now)
+                        )
+                        for item in clean_evidence
+                    )
+                    if clean_evidence
+                    else self._freshness_valid(domain, now)
+                ),
                 "provenance_complete": bool(clean_evidence),
                 "safety_policy": "PASS",
             },
@@ -904,13 +918,114 @@ class FractalMemoryEngine:
         validate_envelope(envelope)
         content_hash = self._hash_envelope(envelope)
         existing = self.conn.execute(
-            "SELECT record_id FROM memory_records "
+            "SELECT record_id,memory_tier,status FROM memory_records "
             "WHERE domain=? AND record_key=? AND content_hash=? "
-            "AND status NOT IN ('ARCHIVED','REVOKED') LIMIT 1",
+            "AND status NOT IN ('ARCHIVED','REVOKED') "
+            "ORDER BY CASE "
+            "WHEN memory_tier='L3' AND status='CANDIDATE' THEN 0 "
+            "WHEN memory_tier='L2' AND status='VERIFIED' THEN 1 "
+            "ELSE 2 END, updated_at DESC LIMIT 1",
             (domain, key, content_hash),
         ).fetchone()
+
         if existing is not None:
-            return str(existing[0])
+            existing_id, existing_tier, existing_status = (
+                str(existing[0]),
+                str(existing[1]),
+                str(existing[2]),
+            )
+            mutable = (
+                (existing_tier == "L3" and existing_status == "CANDIDATE")
+                or (existing_tier == "L2" and existing_status == "VERIFIED")
+            )
+            if mutable:
+                inserted_count = 0
+                refreshed_count = 0
+                with self.conn:
+                    for item in clean_evidence:
+                        inserted, refreshed = self._insert_evidence(
+                            existing_id, item, now
+                        )
+                        inserted_count += int(inserted)
+                        refreshed_count += int(refreshed)
+                    if inserted_count or refreshed_count:
+                        lifecycle_row = self.conn.execute(
+                            "SELECT lifecycle_json,filter_json FROM memory_records "
+                            "WHERE record_id=?",
+                            (existing_id,),
+                        ).fetchone()
+                        lifecycle = json.loads(lifecycle_row[0])
+                        filter_state = json.loads(lifecycle_row[1])
+                        lifecycle["updated_at"] = now
+                        filter_state["provenance_complete"] = True
+                        freshness_rows = self.conn.execute(
+                            "SELECT retrieved_at FROM memory_evidence WHERE record_id=?",
+                            (existing_id,),
+                        ).fetchall()
+                        filter_state["freshness_valid"] = (
+                            all(
+                                self._freshness_valid(domain, str(row[0]))
+                                for row in freshness_rows
+                            )
+                            if freshness_rows
+                            else self._freshness_valid(domain, now)
+                        )
+                        self.conn.execute(
+                            "UPDATE memory_records SET updated_at=?,lifecycle_json=?,filter_json=? "
+                            "WHERE record_id=?",
+                            (
+                                now,
+                                canonical_json(lifecycle),
+                                canonical_json(filter_state),
+                                existing_id,
+                            ),
+                        )
+                        self._event(
+                            existing_id,
+                            "APPEND_OR_REFRESH_EVIDENCE",
+                            "SYSTEM",
+                            existing_status,
+                            existing_status,
+                            {
+                                "inserted_evidence": inserted_count,
+                                "refreshed_evidence": refreshed_count,
+                            },
+                        )
+                return existing_id
+
+            # Sealed L1 history is immutable. New source evidence starts a new
+            # L3 candidate, but source observations already attached to any
+            # version of this same payload are not copied into that candidate.
+            known_rows = self.conn.execute(
+                "SELECT e.source_id,e.provenance,e.independence_group,e.evidence_kind,"
+                "e.observed_at,e.jurisdiction FROM memory_evidence e "
+                "JOIN memory_records r ON r.record_id=e.record_id "
+                "WHERE r.domain=? AND r.record_key=? AND r.content_hash=? "
+                "AND r.status NOT IN ('ARCHIVED','REVOKED')",
+                (domain, key, content_hash),
+            ).fetchall()
+            known_identities = {
+                (
+                    str(row[0]),
+                    str(row[1]),
+                    str(row[2]),
+                    str(row[3]),
+                    str(row[4] or ""),
+                    str(row[5] or ""),
+                )
+                for row in known_rows
+            }
+            clean_evidence = [
+                item
+                for item in clean_evidence
+                if self._evidence_identity(item) not in known_identities
+            ]
+            if not clean_evidence:
+                return existing_id
+            envelope["evidence"] = clean_evidence
+            envelope["anne_ai_filter"]["provenance_complete"] = True
+            validate_envelope(envelope)
+
         with self.conn:
             self.conn.execute(
                 "INSERT INTO memory_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -937,29 +1052,100 @@ class FractalMemoryEngine:
             self._event(record_id, "INGEST_L3", "SYSTEM", None, "CANDIDATE", {})
         return record_id
 
-    def _insert_evidence(self, record_id: str, item: dict[str, Any], fallback_time: str) -> None:
+
+    @staticmethod
+    def _evidence_identity(item: dict[str, Any]) -> tuple[str, ...]:
+        """Stable source identity; retrieval time is deliberately excluded."""
+        return (
+            str(item.get("source_id", "")).strip(),
+            str(item.get("provenance", "")).strip(),
+            str(item.get("independence_group", "")).strip(),
+            str(item.get("evidence_kind", "")).strip(),
+            str(item.get("observed_at") or ""),
+            str(item.get("jurisdiction") or ""),
+        )
+
+    @staticmethod
+    def _timestamp_is_newer(candidate: str, current: str) -> bool:
+        try:
+            candidate_time = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+            current_time = datetime.fromisoformat(current.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return False
+        if candidate_time.tzinfo is None:
+            candidate_time = candidate_time.replace(tzinfo=UTC)
+        if current_time.tzinfo is None:
+            current_time = current_time.replace(tzinfo=UTC)
+        return candidate_time > current_time
+
+    def _insert_evidence(
+        self, record_id: str, item: dict[str, Any], fallback_time: str
+    ) -> tuple[bool, bool]:
+        """Append a new source or refresh retrieval time for the same source.
+
+        Returns (inserted, refreshed). Re-reading the same source never
+        increases the independent-evidence count.
+        """
         required = ("source_id", "source_type", "independence_group", "evidence_kind", "provenance")
         if any(not str(item.get(field, "")).strip() for field in required):
             raise ValueError(
                 "evidence requires source, type, independence group, kind and provenance"
             )
+
+        identity = self._evidence_identity(item)
+        (
+            source_id,
+            provenance,
+            independence_group,
+            evidence_kind,
+            observed_at,
+            jurisdiction,
+        ) = identity
+        retrieved_at = str(item.get("retrieved_at") or fallback_time)
+        source_type = str(item["source_type"]).strip()
+        confidence = max(0.0, min(1.0, float(item.get("confidence", 0.0))))
+        existing = self.conn.execute(
+            "SELECT evidence_id,retrieved_at FROM memory_evidence "
+            "WHERE record_id=? AND source_id=? AND provenance=? "
+            "AND independence_group=? AND evidence_kind=? "
+            "AND COALESCE(observed_at,'')=? AND jurisdiction=? LIMIT 1",
+            (
+                record_id,
+                source_id,
+                provenance,
+                independence_group,
+                evidence_kind,
+                observed_at,
+                jurisdiction,
+            ),
+        ).fetchone()
+        if existing is not None:
+            if self._timestamp_is_newer(retrieved_at, str(existing[1])):
+                self.conn.execute(
+                    "UPDATE memory_evidence SET retrieved_at=? WHERE evidence_id=?",
+                    (retrieved_at, existing[0]),
+                )
+                return False, True
+            return False, False
+
         self.conn.execute(
             "INSERT INTO memory_evidence VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 f"ev_{uuid.uuid4().hex}",
                 record_id,
-                item["source_id"],
-                item["source_type"],
-                item["independence_group"],
-                item.get("observed_at"),
-                item.get("retrieved_at", fallback_time),
-                item.get("jurisdiction", ""),
-                item["evidence_kind"],
-                max(0.0, min(1.0, float(item.get("confidence", 0.0)))),
-                item["provenance"],
-                self._authority(item["source_type"]),
+                source_id,
+                source_type,
+                independence_group,
+                observed_at or None,
+                retrieved_at,
+                jurisdiction,
+                evidence_kind,
+                confidence,
+                provenance,
+                self._authority(source_type),
             ),
         )
+        return True, False
 
     def _detect_conflicts(self, record_id: str, domain: str, key: str) -> None:
         current = self.conn.execute(
