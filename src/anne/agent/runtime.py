@@ -45,7 +45,7 @@ from anne.providers.gemini import GeminiProvider
 from anne.providers.local import LocalProvider
 from anne.providers.openrouter import OpenRouterProvider
 from anne.runtime import AnneRuntime
-from anne.safety.policy import redact_sensitive, ToolMetadata, ToolPolicy
+from anne.safety.policy import ToolMetadata, ToolPolicy, redact_sensitive
 from anne.semantics.core import frame_from_text
 from anne.semantics.structured import Ontology, parse_structured_frame
 from anne.tools.github_repo import GitHubRepoTool
