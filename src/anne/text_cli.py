@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 from anne.core.decision_loop import DecisionLoop
 from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.response_surface import ResponseComposer
@@ -19,7 +17,7 @@ class LocalTextThinker:
         self.composer = ResponseComposer()
 
     def think(self, text: str) -> str:
-        return cast(str, self.composer.compose(text, self.loop.run_cognitive(text)))
+        return self.composer.compose(text, self.loop.run_cognitive(text))
 
 
 def main() -> None:
