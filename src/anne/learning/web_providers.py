@@ -15,6 +15,7 @@ All adapters fail closed and enforce bounded output.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -143,11 +144,15 @@ class CommandResearchProvider:
                 return ()
             worker = process
             worker_stdout = worker.stdout
+            if worker_stdout is None:
+                worker.kill()
+                worker.wait(timeout=1)
+                return ()
 
             def drain_stdout() -> None:
                 try:
                     while True:
-                        chunk = worker_stdout.read1(64 * 1024)
+                        chunk = os.read(worker_stdout.fileno(), 64 * 1024)
                         if not chunk:
                             break
                         output_queue.put(chunk)
@@ -193,10 +198,8 @@ class CommandResearchProvider:
         except (OSError, subprocess.SubprocessError, queue.Full):
             if process is not None and process.poll() is None:
                 process.kill()
-                try:
+                with contextlib.suppress(subprocess.SubprocessError):
                     process.wait(timeout=1)
-                except subprocess.SubprocessError:
-                    pass
             return ()
         finally:
             if process is not None and process.stdout is not None:
