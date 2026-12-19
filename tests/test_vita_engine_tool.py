@@ -62,5 +62,5 @@ def test_vita_tool_rejects_unknown_request_and_input_fields(tmp_path: Path) -> N
 def test_vita_tool_requires_explicit_engine_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("VITA_ENGINE_PATH", raising=False)
     # The bridge itself has no implicit checkout discovery or download behaviour.
-    with pytest.raises(TypeError):
-        VitaEngineTool()  # type: ignore[call-arg]
+    with pytest.raises(RuntimeError, match="VITA_ENGINE_PATH"):
+        VitaEngineTool()
