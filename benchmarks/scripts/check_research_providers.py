@@ -8,7 +8,6 @@ one bounded synthetic probe through each provider adapter.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import sys
@@ -20,6 +19,7 @@ from anne.learning.web_providers import (
     ProviderLimits,
     ScraplingProvider,
 )
+from anne.learning.web_research_transport import WebResearchTransport
 
 
 @dataclass(frozen=True)
@@ -73,36 +73,23 @@ def check_scrapling() -> ProviderCheck:
     enabled = os.environ.get("ANNE_SCRAPLING_ENABLED", "").lower() in {
         "1", "true", "yes"
     }
-    dependency_ready = importlib.util.find_spec("scrapling") is not None
+    dependency_ready = True
     if not enabled:
         return ProviderCheck(
             "scrapling", False, dependency_ready, False, False, 0,
             "ANNE_SCRAPLING_ENABLED is not enabled; provider is dormant.",
         )
-    if not dependency_ready:
-        return ProviderCheck(
-            "scrapling", True, False, False, False, 0,
-            "Scrapling package is not installed.",
-        )
-
-    def fake_fetch(url: str, **_: object) -> object:
-        class Page:
-            status = 200
-
-            @staticmethod
-            def get_all_text(**__: object) -> str:
-                return "ANNE provider smoke test evidence."
-
-        return Page()
 
     provider = ScraplingProvider(
         limits=ProviderLimits(max_items=2, timeout_seconds=5),
-        fetch_page=fake_fetch,
+        transport=WebResearchTransport(
+            fetcher=lambda _: "<html><body>ANNE provider smoke test evidence.</body></html>"
+        ),
     )
     items = provider.research("https://example.com/anne-smoke-test")
     return ProviderCheck(
         "scrapling", True, True, True, bool(items), len(items),
-        "Adapter probe completed with a deterministic fetch fixture.",
+        "Hardened transport adapter probe completed with a deterministic fixture.",
     )
 
 
