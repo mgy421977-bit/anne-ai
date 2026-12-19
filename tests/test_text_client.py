@@ -25,15 +25,16 @@ class FakeResearcher:
         return [
             EvidenceItem(
                 source="Official source",
-                claim="Verified current result",
+                claim="Paris is the capital of France.",
                 kind="web",
                 provenance="https://example.test/source",
                 confidence=0.9,
+                passage="Paris is the capital of France.",
             )
         ]
 
     def answer(self, question: str, evidence: list[EvidenceItem]) -> str:
-        return "Verified current result"
+        return "Paris is the capital of France."
 
 
 class MultiSourceResearcher(FakeResearcher):
@@ -42,12 +43,41 @@ class MultiSourceResearcher(FakeResearcher):
         return [
             EvidenceItem(
                 source=f"Source {index}",
-                claim="Verified current result",
+                claim="Paris is the capital of France.",
                 kind="web",
                 provenance=f"https://source-{index}.test/result",
                 confidence=0.9,
+                passage="Paris is the capital of France.",
             )
             for index in (1, 2, 3)
+        ]
+
+
+
+class ProgressiveResearcher(FakeResearcher):
+    def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
+        if self.calls == 1:
+            return [
+                EvidenceItem(
+                    source="First source",
+                    claim="Paris is the capital of France.",
+                    kind="web",
+                    provenance="https://source-1.test/result",
+                    confidence=0.9,
+                    passage="Paris is the capital of France.",
+                )
+            ]
+        return [
+            EvidenceItem(
+                source=f"Follow-up source {index}",
+                claim="Paris is the capital of France.",
+                kind="web",
+                provenance=f"https://source-{index}.test/result",
+                confidence=0.9,
+                passage="Paris is the capital of France.",
+            )
+            for index in (2, 3)
         ]
 
 
@@ -77,7 +107,7 @@ def test_learned_consent_allows_simple_local_text_without_prompt(tmp_path) -> No
 
 def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> None:
     local = FakeLocalThinker()
-    researcher = FakeResearcher()
+    researcher = MultiSourceResearcher()
     store = ResearchConsentStore(tmp_path / "preferences.json")
     thinker = MitosTextThinker(local, researcher, store)
     response = thinker.respond(
@@ -85,17 +115,23 @@ def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> Non
         research_approved=True,
     )
     assert response.researched
-    assert "Verified current result" in response.text
-    assert response.sources == ("https://example.test/source",)
+    assert "Paris is the capital of France." in response.text
+    assert len(response.sources) == 3
+    assert response.verification_status == "verified"
+    assert response.decision_action == "EXECUTED"
+    assert response.decision_trace
+    assert response.decision_trace[0]["decision_status"] == "EXECUTED"
+    assert response.decision_trace[0]["decision_action"] == "PROCEED"
     assert researcher.calls == 1
     assert local.calls == 0
 
 
 def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
     memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = FakeResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
-        FakeResearcher(),
+        researcher,
         ResearchConsentStore(tmp_path / "preferences.json"),
         memory,
     )
@@ -104,11 +140,13 @@ def test_research_is_saved_to_fhm_l3(tmp_path) -> None:
     row = memory._row(response.memory_record_id)
     assert row["memory_tier"] == "L3"
     assert row["payload"]["question"] == "2026 GES desteklerini araştır"
+    assert row["payload"]["verification_status"] == "unverified"
+    assert response.memory_tier == "L3"
 
 
-def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
+def test_fresh_l3_answer_is_reused_only_after_reverification(tmp_path) -> None:
     memory = FractalMemoryEngine(tmp_path / "memory.db")
-    researcher = FakeResearcher()
+    researcher = MultiSourceResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
         researcher,
@@ -119,7 +157,9 @@ def test_fresh_l3_answer_is_reused_without_new_web_call(tmp_path) -> None:
     thinker.respond(question, research_approved=True)
     cached = thinker.respond(question)
     assert researcher.calls == 1
-    assert "Önceki FHM L3 araştırmasından" in cached.text
+    assert "kanıtlar yeniden denetlendi" in cached.text
+    assert cached.verification_status == "verified"
+    assert cached.decision_trace
 
 
 def test_independent_evidence_promotes_research_to_l2(tmp_path) -> None:
@@ -132,6 +172,46 @@ def test_independent_evidence_promotes_research_to_l2(tmp_path) -> None:
     )
     response = thinker.respond("Matematik literatürünü araştır", research_approved=True)
     assert response.memory_tier == "L2"
+    assert response.verification_status == "verified"
+    assert response.decision_trace
+
+
+
+def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    response = thinker.respond("2026 GES desteklerini araştır", research_approved=True)
+    assert response.verification_status == "unverified"
+    assert "kesin bilgi olarak sunmuyorum" in response.text
+    assert response.memory_tier == "L3"
+    assert response.decision_trace
+    assert researcher.calls == 2
+
+
+def test_bounded_follow_up_research_closes_an_evidence_gap(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = ProgressiveResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    response = thinker.respond("Paris hakkında kaynaklı araştırma yap", research_approved=True)
+    assert researcher.calls == 2, (
+        f"calls={researcher.calls}; action={response.decision_action}; "
+        f"trace={response.decision_trace}"
+    )
+    assert response.verification_status == "verified"
+    assert response.memory_tier == "L2"
+    assert len(response.sources) >= 2
+    assert len(response.decision_trace) >= 2
 
 
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:
