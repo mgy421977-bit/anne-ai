@@ -9,6 +9,7 @@ from anne.learning.web_providers import (
     PatchrightEnhancedProvider,
     ProviderLimits,
     ResearchProviderRegistry,
+    default_external_registry,
 )
 
 
@@ -160,3 +161,26 @@ def test_web_researcher_consumes_external_registry() -> None:
 
     assert registry.queries == ["external observation"]
     assert any(item.claim == "external observation" for item in results)
+
+
+def test_external_command_workers_require_separate_trust_opt_in(monkeypatch) -> None:
+    monkeypatch.setenv("ANNE_AGENT_REACH_COMMAND", "agent-worker")
+    monkeypatch.setenv("ANNE_PATCHRIGHT_COMMAND", "browser-worker")
+    monkeypatch.delenv("ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", raising=False)
+
+    registry = default_external_registry()
+
+    assert registry.providers == ()
+
+
+def test_external_command_workers_activate_only_after_trust_opt_in(monkeypatch) -> None:
+    monkeypatch.setenv("ANNE_AGENT_REACH_COMMAND", "agent-worker")
+    monkeypatch.setenv("ANNE_PATCHRIGHT_COMMAND", "browser-worker")
+    monkeypatch.setenv("ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH", "1")
+
+    registry = default_external_registry()
+
+    assert [provider.name for provider in registry.providers] == [
+        "agent-reach",
+        "patchright-enhanced",
+    ]
