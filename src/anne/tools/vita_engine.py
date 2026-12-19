@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -39,8 +40,11 @@ class VitaEngineTool:
         "daily_consumption_kwh",
     }
 
-    def __init__(self, engine_path: str | Path) -> None:
-        self.root = Path(engine_path).expanduser().resolve()
+    def __init__(self, engine_path: str | Path | None = None) -> None:
+        configured = engine_path or os.environ.get("VITA_ENGINE_PATH")
+        if not configured:
+            raise RuntimeError("VITA_ENGINE_PATH must identify a trusted local VITA checkout.")
+        self.root = Path(configured).expanduser().resolve()
         required = (
             self.root / "core" / "anne_contract_adapter.py",
             self.root / "energy" / "solar" / "solar_engine.py",
