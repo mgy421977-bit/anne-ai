@@ -1,0 +1,22 @@
+name: Ruff Fix Preview
+
+on:
+  push:
+    branches: ["fix/mitos-canonical-research"]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff
+      - name: Show Ruff's proposed import and style fixes
+        run: |
+          ruff check --fix src/anne/agent/runtime.py src/anne/tools/vita_engine.py || true
+          git diff -- src/anne/agent/runtime.py src/anne/tools/vita_engine.py
