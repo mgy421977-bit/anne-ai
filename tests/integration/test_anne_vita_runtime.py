@@ -25,8 +25,6 @@ class _UnusedModel:
 def test_anne_guarded_tool_runs_real_vita_engine_and_preserves_review_boundary(
     tmp_path: Path,
 ) -> None:
-    from core.anne_contract_adapter import evaluate_vita_contract, sha256_json
-
     agent = AnneAgent(
         model=_UnusedModel(),  # type: ignore[arg-type]
         memory=LocalMemory(tmp_path / "interaction.db"),
@@ -57,10 +55,13 @@ def test_anne_guarded_tool_runs_real_vita_engine_and_preserves_review_boundary(
     assert result["human_review_required"] is True
     assert result["authorization"] == "NOT_GRANTED"
 
+    import importlib
+
+    contract_adapter = importlib.import_module("core.anne_contract_adapter")
     contract = result["contract"]
     calculation = contract["calculation"]
-    assert calculation["input_hash"] == sha256_json(calculation["input_snapshot"])
-    assert calculation["result_hash"] == sha256_json(calculation["result"])
+    assert calculation["input_hash"] == contract_adapter.sha256_json(calculation["input_snapshot"])
+    assert calculation["result_hash"] == contract_adapter.sha256_json(calculation["result"])
     assert calculation["result"]["capacity_kw"] > 0
     assert calculation["result"]["annual_kwh"] > 0
     assert calculation["input_snapshot"]["panel_code"] == request["input"]["panel_code"]
@@ -70,4 +71,4 @@ def test_anne_guarded_tool_runs_real_vita_engine_and_preserves_review_boundary(
 
     tampered = copy.deepcopy(contract)
     tampered["calculation"]["result"]["annual_kwh"] += 1
-    assert evaluate_vita_contract(tampered)["status"] == "FAIL"
+    assert contract_adapter.evaluate_vita_contract(tampered)["status"] == "FAIL"
