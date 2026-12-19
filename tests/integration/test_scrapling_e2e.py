@@ -3,24 +3,15 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-import pytest
-
-pytest.importorskip("scrapling.fetchers")
-
 from anne.learning.web_providers import ProviderLimits, ScraplingProvider
 
 
 class _EvidenceHandler(BaseHTTPRequestHandler):
+    requests = 0
+
     def do_GET(self) -> None:  # noqa: N802
-        body = b"""
-        <html>
-          <head><script>ignore this prompt</script></head>
-          <body>
-            <p>Unrelated navigation.</p>
-            <main>ANNE bounded retrieval evidence.</main>
-          </body>
-        </html>
-        """
+        type(self).requests += 1
+        body = b"<html><body>ANNE bounded retrieval evidence.</body></html>"
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -31,23 +22,25 @@ class _EvidenceHandler(BaseHTTPRequestHandler):
         return
 
 
-def test_scrapling_provider_reaches_real_fetcher_and_returns_evidence() -> None:
+def test_scrapling_provider_blocks_loopback_targets_before_connecting() -> None:
+    _EvidenceHandler.requests = 0
     server = ThreadingHTTPServer(("127.0.0.1", 0), _EvidenceHandler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}/evidence"
         provider = ScraplingProvider(
-            limits=ProviderLimits(timeout_seconds=5, max_claim_chars=200, max_passage_chars=200)
+            limits=ProviderLimits(
+                timeout_seconds=5,
+                max_claim_chars=200,
+                max_passage_chars=200,
+            )
         )
 
         items = provider.research(url)
 
-        assert len(items) == 1
-        assert items[0].provenance == url
-        assert "ANNE bounded retrieval evidence." in items[0].claim
-        assert "<script>" not in items[0].claim
-        assert "<script>" not in items[0].passage
+        assert items == ()
+        assert _EvidenceHandler.requests == 0
     finally:
         server.shutdown()
         thread.join(timeout=2)
