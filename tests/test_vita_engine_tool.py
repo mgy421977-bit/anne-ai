@@ -10,8 +10,11 @@ from anne.tools.vita_engine import VitaEngineTool
 def make_checkout(root: Path) -> Path:
     (root / "core").mkdir()
     (root / "energy" / "solar").mkdir(parents=True)
+    (root / "compliance").mkdir()
     (root / "core" / "anne_contract_adapter.py").write_text("", encoding="utf-8")
     (root / "energy" / "solar" / "solar_engine.py").write_text("", encoding="utf-8")
+    (root / "compliance" / "assessment_service.py").write_text("", encoding="utf-8")
+    (root / "compliance" / "emission_engine.py").write_text("", encoding="utf-8")
     (root / "config.json").write_text('{"version":"test"}', encoding="utf-8")
     return root
 
