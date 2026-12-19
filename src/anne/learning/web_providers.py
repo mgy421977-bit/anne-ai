@@ -170,7 +170,9 @@ class CommandResearchProvider:
                 bufsize=-1,
                 start_new_session=os.name != "nt",
                 creationflags=(
-                    subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                    if os.name == "nt"
+                    else 0
                 ),
             )
             if process.stdout is None:
