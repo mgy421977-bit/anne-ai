@@ -54,9 +54,9 @@ voice = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/mgy421977-bit/anne"
-Repository = "https://github.com/mgy421977-bit/anne"
-"Bug Tracker" = "https://github.com/mgy421977-bit/anne/issues"
+Homepage = "https://github.com/mgy421977-bit/anne-ai"
+Repository = "https://github.com/mgy421977-bit/anne-ai"
+"Bug Tracker" = "https://github.com/mgy421977-bit/anne-ai/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
