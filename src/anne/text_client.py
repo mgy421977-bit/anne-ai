@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -14,7 +14,8 @@ from anne.core.cognitive_state import Hypothesis
 from anne.core.decision_loop import DecisionLoop
 from anne.core.evidence import EvidenceGate, evidence_status_from_verification
 from anne.core.verification import BoundedMultiSourceVerifier, VerificationResult
-from anne.learning.evidence import EvidenceItem
+from anne.learning.evidence import EvidenceItem, SupportStatus
+from anne.learning.hypothesis import Hypothesis as ResearchHypothesis
 from anne.learning.web_research import WebResearcher
 from anne.memory.fractal_memory import FractalMemoryEngine
 
@@ -166,6 +167,16 @@ class MitosTextThinker:
             verification_record = verification.as_dict()
             verification_record["status"] = verification.status.value
             verification_records.append(verification_record)
+            supporting_sources = {
+                row.get("provenance")
+                for row in verification.trace
+                if row.get("support") == "supports"
+            }
+            supporting_evidence = tuple(
+                replace(candidate, support=SupportStatus.SUPPORTS.value)
+                for candidate in evidence
+                if candidate.provenance in supporting_sources
+            )
             claim_hash = hashlib.sha256(claim.encode("utf-8")).hexdigest()[:12]
             decision = self.decision_loop.run(
                 claim,
@@ -178,6 +189,15 @@ class MitosTextThinker:
                     source="MITOS:retrieved_evidence",
                 ),
                 verifier=_FixedClaimVerifier(verification),
+                research_evidence=supporting_evidence,
+                research_hypotheses=(
+                    ResearchHypothesis(
+                        id=f"mitos_research_{claim_hash}",
+                        claim=claim,
+                        rationale="Claim derived from retrieved source passages.",
+                    ),
+                ),
+                research_queries_used=1,
                 learning_context={
                     "context": {
                         "key": "mitos_text_research",
@@ -207,16 +227,8 @@ class MitosTextThinker:
             }:
                 continue
 
-            supporting_sources = {
-                row.get("provenance")
-                for row in verification.trace
-                if row.get("support") == "supports"
-            }
-            for candidate in evidence:
-                if (
-                    candidate.provenance in supporting_sources
-                    and candidate not in verified_items
-                ):
+            for candidate in supporting_evidence:
+                if candidate not in verified_items:
                     verified_items.append(candidate)
 
             if len(seen_claims) >= self._MAX_VERIFIED_CLAIMS:
