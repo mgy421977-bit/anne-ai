@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import os
 import re
 import sys
@@ -133,6 +134,40 @@ class VitaEngineTool:
             raise ValueError(f"Missing required {label} fields: " + ", ".join(sorted(missing)))
         return payload
 
+    @staticmethod
+    def _nonempty_string(value: Any, field: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field} must be a non-empty string.")
+        return value
+
+    @staticmethod
+    def _finite_number(
+        value: Any,
+        field: str,
+        *,
+        optional: bool = False,
+        nonnegative: bool = True,
+    ) -> float | int | None:
+        if optional and value is None:
+            return None
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
+            raise ValueError(f"{field} must be a finite number.")
+        if nonnegative and value < 0:
+            raise ValueError(f"{field} must not be negative.")
+        return value
+
+    @staticmethod
+    def _string_tuple(value: Any, field: str) -> tuple[str, ...]:
+        if not isinstance(value, (list, tuple)) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            raise ValueError(f"{field} must be an array of non-empty strings.")
+        return tuple(value)
+
     def _wrap_contract(
         self,
         *,
@@ -178,7 +213,7 @@ class VitaEngineTool:
         if not isinstance(request_id, str) or not request_id.strip():
             raise ValueError("request_id must be a non-empty string.")
         operation = request.get("operation")
-        if operation not in self._OPERATIONS:
+        if not isinstance(operation, str) or operation not in self._OPERATIONS:
             raise ValueError(
                 "Unsupported VITA operation. Supported operations: "
                 + ", ".join(sorted(self._OPERATIONS))
@@ -284,6 +319,8 @@ class VitaEngineTool:
             "other",
         }:
             raise ValueError("facility_type is not supported by the VITA compliance model.")
+        company_id = self._nonempty_string(values["company_id"], "company_id")
+        company_name = self._nonempty_string(values["company_name"], "company_name")
         reporting_period = values["reporting_period"]
         if (
             not isinstance(reporting_period, str)
@@ -320,31 +357,51 @@ class VitaEngineTool:
                 required=energy_required,
                 label=f"energy[{index}]",
             )
+            data_quality = item.get("data_quality", "invoiced")
+            if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
+                raise ValueError(f"energy[{index}].data_quality is not supported.")
             normalized = {
-                "source": item["source"],
-                "quantity": item["quantity"],
-                "unit": item["unit"],
-                "period": item["period"],
+                "source": self._nonempty_string(item["source"], f"energy[{index}].source"),
+                "quantity": self._finite_number(item["quantity"], f"energy[{index}].quantity"),
+                "unit": self._nonempty_string(item["unit"], f"energy[{index}].unit"),
+                "period": self._nonempty_string(item["period"], f"energy[{index}].period"),
                 "facility_id": item.get("facility_id", ""),
-                "evidence_ids": tuple(item.get("evidence_ids", ())),
-                "data_quality": item.get("data_quality", "invoiced"),
-                "lower_heating_value_mj_per_unit": item.get(
-                    "lower_heating_value_mj_per_unit"
+                "evidence_ids": self._string_tuple(
+                    item.get("evidence_ids", ()), f"energy[{index}].evidence_ids"
+                ),
+                "data_quality": data_quality,
+                "lower_heating_value_mj_per_unit": self._finite_number(
+                    item.get("lower_heating_value_mj_per_unit"),
+                    f"energy[{index}].lower_heating_value_mj_per_unit",
+                    optional=True,
                 ),
                 "note": item.get("note", ""),
             }
             energy_items.append(energy_type(**normalized))
             energy_snapshot.append(normalized)
 
+        numeric_company_fields = {
+            field: self._finite_number(values.get(field), field, optional=True)
+            for field in (
+                "annual_floor_area_m2",
+                "installed_power_mw",
+                "annual_emissions_tco2e",
+                "emissions_capacity_tco2e",
+            )
+        }
+        active_business_count = values.get("active_business_count")
+        if active_business_count is not None and (
+            isinstance(active_business_count, bool)
+            or not isinstance(active_business_count, int)
+            or active_business_count < 0
+        ):
+            raise ValueError("active_business_count must be a non-negative integer.")
         company_kwargs = {
-            "company_id": values["company_id"],
-            "name": values["company_name"],
+            "company_id": company_id,
+            "name": company_name,
             "facility_type": facility_type,
-            "annual_floor_area_m2": values.get("annual_floor_area_m2"),
-            "installed_power_mw": values.get("installed_power_mw"),
-            "active_business_count": values.get("active_business_count"),
-            "annual_emissions_tco2e": values.get("annual_emissions_tco2e"),
-            "emissions_capacity_tco2e": values.get("emissions_capacity_tco2e"),
+            **numeric_company_fields,
+            "active_business_count": active_business_count,
             "energy": tuple(energy_items),
         }
         company = company_type(**company_kwargs)
@@ -421,14 +478,17 @@ class VitaEngineTool:
         emission_module = self._module("compliance.emission_engine")
         energy_type = getattr(models, "EnergyConsumption")
         engine_type = getattr(emission_module, "EmissionEngine")
+        data_quality = values.get("data_quality", "invoiced")
+        if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
+            raise ValueError("data_quality is not supported.")
         normalized = {
-            "source": values["source"],
-            "quantity": values["quantity"],
-            "unit": values["unit"],
-            "period": values["period"],
+            "source": self._nonempty_string(values["source"], "source"),
+            "quantity": self._finite_number(values["quantity"], "quantity"),
+            "unit": self._nonempty_string(values["unit"], "unit"),
+            "period": self._nonempty_string(values["period"], "period"),
             "facility_id": values.get("facility_id", ""),
-            "evidence_ids": tuple(values.get("evidence_ids", ())),
-            "data_quality": values.get("data_quality", "invoiced"),
+            "evidence_ids": self._string_tuple(values.get("evidence_ids", ()), "evidence_ids"),
+            "data_quality": data_quality,
             "note": values.get("note", ""),
         }
         energy_item = energy_type(**normalized)
