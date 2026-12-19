@@ -158,3 +158,37 @@ def test_ingest_rolls_back_on_invalid_evidence(tmp_path):
 def test_sanitize_helper_is_deterministic():
     value = {"email": "a@example.com", "iban": "TR000000000000000000000000"}
     assert sanitize_l3_input(value) == sanitize_l3_input(value)
+
+
+
+def test_query_freshness_uses_evidence_retrieval_time_after_sealing(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "market_pricing",
+        "spot_price",
+        {"price": 10},
+        [
+            evidence("official", 1),
+            evidence("peer", 1),
+            evidence("peer", 2),
+        ],
+    )
+    assert engine.evaluate_promotion_l2(record_id)
+    assert engine.propose_seal_candidate(record_id)
+    engine.approve_seal(record_id, "architect-1", "ARCHITECT")
+
+    stale_retrieval = (
+        datetime.now(UTC) - timedelta(days=8)
+    ).isoformat().replace("+00:00", "Z")
+    engine.conn.execute(
+        "UPDATE memory_evidence SET retrieved_at=? WHERE record_id=?",
+        (stale_retrieval, record_id),
+    )
+    engine.conn.commit()
+
+    record = engine._row(record_id)
+    assert record["updated_at"] > stale_retrieval
+    result = engine.query_fractal("market_pricing", "spot_price")
+
+    assert result.selected_tier == "L1"
+    assert result.freshness is False

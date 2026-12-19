@@ -1,5 +1,5 @@
 from anne.core.cognitive_orchestrator import CognitiveOrchestrator
-from anne.core.failure_recovery import FailureRecoveryController
+from anne.core.failure_recovery import FailureRecoveryController, ReframePlan
 from anne.core.pipeline import AnnePipeline
 from anne.core.decision_loop import DecisionLoop
 from anne.memory.fractal_memory import FractalMemory
@@ -175,3 +175,60 @@ def test_orchestrator_zero_retry_budget_never_retries(tmp_path, monkeypatch) -> 
     assert result.retry_count == 0
     assert result.stop_reason == "retry_budget_exhausted"
     assert len(result.lineage) == 1
+
+
+
+def test_retry_ambiguity_preserves_complete_stage_trace(tmp_path, monkeypatch) -> None:
+    memory = FractalMemory(tmp_path / "anne.db")
+    pipeline = AnnePipeline(memory=memory)
+    calls = 0
+
+    def fail_first_anla(state, hypothesis, *, claim_verifier=None):
+        nonlocal calls
+        del hypothesis, claim_verifier
+        calls += 1
+        state.logic_valid = False
+        state.ethic_score = None
+        state.context_map["anla_score"] = 0.1
+        return state
+
+    monkeypatch.setattr(pipeline, "anla", fail_first_anla)
+    monkeypatch.setattr(
+        FailureRecoveryController,
+        "plan",
+        classmethod(
+            lambda cls, failure, question, *, attempt, preferred_strategy=None: ReframePlan(
+                strategy="clarify_claim",
+                question="Bunu yap",
+                parent_cycle_id=failure.cycle_id,
+                depth=failure.depth + 1,
+                attempt=attempt,
+            )
+        ),
+    )
+
+    result = CognitiveOrchestrator(pipeline, max_retries=1).run(
+        "Explore a bounded technical option",
+        seed=7,
+    )
+
+    assert result.stop_reason == "ambiguity_high"
+    assert result.stage_trace == (
+        "FAIL_FAST",
+        "DUY",
+        "BAK",
+        "AMBIGUITY",
+        "MITOS",
+        "SELECT",
+        "GÖR",
+        "ANLA",
+        "YAP",
+        "FAILURE",
+        "CLASSIFY",
+        "REFRAME",
+        "RETRY_GATE",
+        "FAIL_FAST",
+        "DUY",
+        "BAK",
+        "AMBIGUITY",
+    )
