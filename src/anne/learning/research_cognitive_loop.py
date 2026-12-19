@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
@@ -91,6 +91,7 @@ class ResearchCognitiveLoop:
         queries_used: int = 0,
         sources_used: int = 0,
         max_hypotheses: int = 3,
+        hypotheses: Sequence[Hypothesis] | None = None,
         completed_trace: CycleTrace | None = None,
         strategy: str = "research",
         prior_experiences: tuple[Experience, ...] = (),
@@ -116,8 +117,12 @@ class ResearchCognitiveLoop:
             language_evidence = (*language_evidence, *corroboration_evidence)
 
         plan = self.planner.create_plan(question)
-        hypotheses = self.hypothesis_engine.generate(
-            plan.main_question, max_hypotheses=max_hypotheses
+        hypotheses = (
+            tuple(hypotheses)
+            if hypotheses is not None
+            else self.hypothesis_engine.generate(
+                plan.main_question, max_hypotheses=max_hypotheses
+            )
         )
         evidence_items = (*language_evidence, *tuple(evidence))
         critic = EvidenceHypothesisBridge().assess(hypotheses, evidence_items)
