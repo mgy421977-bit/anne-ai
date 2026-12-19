@@ -7,7 +7,7 @@ authority, or execute user actions.
 External tools are optional:
 - Agent Reach is treated as a capability/router layer and is invoked only
   through an explicitly configured command adapter.
-- Scrapling is used directly when its optional dependency is installed.
+- URL-shaped page retrieval is routed through ANNE's hardened HTTP transport.
 - Patchright Enhanced is treated as an external browser adapter and is
   invoked only through an explicitly configured command adapter.
 
@@ -239,6 +239,7 @@ class ScraplingProvider:
                 retrieved_at=result.retrieved_at,
             ),
         )
+
 
 class ResearchProviderRegistry:
     """Bounded provider fan-out with deterministic de-duplication."""
