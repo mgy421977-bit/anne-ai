@@ -237,14 +237,15 @@ class WebResearchTransport:
                     destination_port: int,
                     timeout: float,
                 ) -> None:
+                    context = ssl.create_default_context()
                     super().__init__(
                         host=hostname,
                         port=destination_port,
                         timeout=timeout,
-                        context=ssl.create_default_context(),
+                        context=context,
                     )
                     self.destination_ip = destination_ip
-                    self.ssl_context = ssl.create_default_context()
+                    self.ssl_context = context
 
                 def connect(self) -> None:
                     sock = socket.create_connection(
@@ -430,9 +431,8 @@ class WebResearchTransport:
                 )
             except Exception as exc:
                 last_error = exc
-                if (
-                    self.retry_policy.disposition(attempt)
-                    is RetryDisposition.STOP
+                if isinstance(exc, (ValueError, TypeError)) or (
+                    self.retry_policy.disposition(attempt) is RetryDisposition.STOP
                 ):
                     raise
                 self.sleeper(self.retry_policy.delay_for_retry(attempt))
