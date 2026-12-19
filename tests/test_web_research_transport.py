@@ -124,7 +124,7 @@ def test_default_fetcher_rejects_private_dns_results(monkeypatch) -> None:
     transport = WebResearchTransport()
     with pytest.raises(ValueError, match="public IPs"):
         transport._default_fetcher("http://research-result.test/")
-    
+
 
 def test_default_fetcher_pins_connection_to_resolved_public_ip(monkeypatch) -> None:
     import socket
