@@ -18,6 +18,8 @@ from anne.language.corroboration import TurkishLanguageCorroborationService
 from anne.language.service import TurkishLanguageEvidenceService
 from anne.learning.context_fingerprint import ExplicitContextFingerprint
 from anne.learning.experience_learning import Experience
+from anne.learning.evidence import EvidenceItem
+from anne.learning.hypothesis import Hypothesis as ResearchHypothesis
 from anne.learning.research_cognitive_loop import (
     ResearchCognitiveLoop,
     ResearchCognitiveState,
@@ -117,6 +119,9 @@ class DecisionLoop:
         hypothesis: Hypothesis | None = None,
         probability: float = 0.7,
         verifier: ClaimVerifier | None = None,
+        research_evidence: Sequence[EvidenceItem] | None = None,
+        research_hypotheses: Sequence[ResearchHypothesis] | None = None,
+        research_queries_used: int = 0,
         group_a: Sequence[Consciousness] | None = None,
         group_b: Sequence[Consciousness] | None = None,
         learning_context: dict[str, Any] | None = None,
@@ -290,8 +295,15 @@ class DecisionLoop:
         if research_loop is None:
             research_loop = ResearchCognitiveLoop(memory=getattr(self, "memory", None))
             self.research_loop = research_loop
+        supplied_research_evidence = tuple(research_evidence or ())
         research_state = research_loop.initialize(
             raw_input,
+            evidence=supplied_research_evidence,
+            hypotheses=research_hypotheses,
+            queries_used=research_queries_used,
+            sources_used=len(
+                {item.provenance for item in supplied_research_evidence if item.provenance}
+            ),
             completed_trace=trace,
             strategy=strategy or "research",
             prior_experiences=prior_experiences,
