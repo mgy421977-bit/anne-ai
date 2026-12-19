@@ -244,22 +244,21 @@ class MitosTextThinker:
                     break
 
                 reason = str(decision.reason).casefold()
-                evidence_gap = (
-                    decision.action == "RESEARCH"
-                    or "research budget" in reason
-                    or "evidence" in reason
-                    or "independent source" in reason
-                )
                 retryable_status = verification.status.value in {
                     "UNVERIFIED",
                     "CONFLICTING",
                 }
+                hard_stop = any(
+                    marker in reason
+                    for marker in ("fail-fast", "authority", "agency", "unsafe", "safety")
+                )
                 if (
                     not allow_follow_up_research
                     or follow_up_used
                     or research_round != 0
                     or not retryable_status
-                    or not evidence_gap
+                    or hard_stop
+                    or decision.action == "ABSTAIN"
                 ):
                     break
 
