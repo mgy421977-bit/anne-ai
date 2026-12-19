@@ -148,3 +148,80 @@ def test_direct_pipeline_path_executes_six_stages_in_order(tmp_path, monkeypatch
     assert ff.passed is True
     assert state is not None
     assert observed == ["DUY", "BAK", "GÖR", "ANLA", "HİSSET", "YAP"]
+
+
+def test_gor_compares_all_mitos_candidates_and_preserves_low_probability(tmp_path, monkeypatch):
+    selected = HypothesisCandidate(
+        id="selected",
+        goal="bounded goal",
+        claim="selected candidate",
+        mode=ExplorationMode.HYPOTHESIS,
+        probability=0.9,
+        discovery_value=0.8,
+        novelty=0.7,
+        testability=0.9,
+        harm_risk=0.0,
+        reversibility=1.0,
+        expected_benefit=0.8,
+        test_cost=0.2,
+    )
+    low = HypothesisCandidate(
+        id="low",
+        goal="bounded goal",
+        claim="low probability alternative",
+        mode=ExplorationMode.CURIOSITY,
+        probability=0.2,
+        discovery_value=0.8,
+        novelty=0.7,
+        testability=0.9,
+        harm_risk=0.0,
+        reversibility=1.0,
+        expected_benefit=0.8,
+        test_cost=0.2,
+    )
+    middle = HypothesisCandidate(
+        id="middle",
+        goal="bounded goal",
+        claim="middle probability alternative",
+        mode=ExplorationMode.ASSOCIATION,
+        probability=0.6,
+        discovery_value=0.8,
+        novelty=0.7,
+        testability=0.9,
+        harm_risk=0.0,
+        reversibility=1.0,
+        expected_benefit=0.8,
+        test_cost=0.2,
+    )
+    candidates = [selected, low, middle]
+    monkeypatch.setattr(
+        "anne.core.cognitive_orchestrator.generate_candidates",
+        lambda *args, **kwargs: candidates,
+    )
+    loop = DecisionLoop(memory=FractalMemory(str(tmp_path / "anne.db")))
+    observed = []
+    original_gor = loop.pipeline.gor
+
+    def capture_gor(state, hypotheses):
+        observed.extend(hypotheses)
+        return original_gor(state, hypotheses)
+
+    monkeypatch.setattr(loop.pipeline, "gor", capture_gor)
+
+    result = loop.run_cognitive(
+        "Explore a bounded technical option", task_mode=TaskMode.TECHNICAL
+    )
+
+    assert result.state is not None
+    assert len(observed) == 3
+    assert observed[0].claim == selected.claim
+    assert result.state.attention_focus == selected.claim
+    assert result.state.low_prob_preserved == [
+        {
+            "hypothesis": low.claim,
+            "probability": 0.2,
+            "note": "Low probability – preserved",
+        }
+    ]
+    assert result.state.context_map["gor_comparison"]["candidate_count"] == 3
+    assert result.state.context_map["gor_comparison"]["lowest_probability"] == 0.2
