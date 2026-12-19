@@ -179,9 +179,10 @@ def test_independent_evidence_promotes_research_to_l2(tmp_path) -> None:
 
 def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
     memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = FakeResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
-        FakeResearcher(),
+        researcher,
         ResearchConsentStore(tmp_path / "preferences.json"),
         memory,
     )
