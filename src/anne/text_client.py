@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
+from anne.learning.evidence import EvidenceItem
 from anne.learning.web_research import WebResearcher
 from anne.memory.fractal_memory import FractalMemoryEngine
 
@@ -111,7 +113,9 @@ class MitosTextThinker:
         assert self.consent_store is not None
         self.consent_store.set_allowed(False)
 
-    def _store_research(self, question: str, answer: str, evidence: list[object]) -> str | None:
+    def _store_research(
+        self, question: str, answer: str, evidence: Sequence[EvidenceItem]
+    ) -> str | None:
         if self.memory is None or not evidence:
             return None
         memory_evidence = []
@@ -137,14 +141,11 @@ class MitosTextThinker:
                 }
             )
             evidence_payload.append({"source": source, "claim": claim, "provenance": provenance})
-        return cast(
-            str,
-            self.memory.ingest_l3(
-                "web_research",
-                hashlib.sha256(question.strip().casefold().encode()).hexdigest()[:32],
-                {"question": question, "answer": answer, "evidence": evidence_payload},
-                memory_evidence,
-            ),
+        return self.memory.ingest_l3(
+            "web_research",
+            hashlib.sha256(question.strip().casefold().encode()).hexdigest()[:32],
+            {"question": question, "answer": answer, "evidence": evidence_payload},
+            memory_evidence,
         )
 
     @staticmethod
