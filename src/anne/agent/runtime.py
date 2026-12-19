@@ -57,8 +57,9 @@ _VITA_TOOL_SCHEMA: dict[str, Any] = {
     "function": {
         "name": "vita_engine_assess",
         "description": (
-            "Run an allow-listed local VITA calculation: solar sizing, energy compliance/TR ETS "
-            "pre-check, or Scope 2 electricity emissions. Outputs are preliminary and require review."
+            "Run allow-listed local VITA calculations: solar sizing, energy compliance/TR ETS "
+            "pre-check, or Scope 2 electricity emissions. "
+            "Outputs are preliminary and require review."
         ),
         "parameters": {
             "type": "object",
@@ -78,7 +79,8 @@ _VITA_TOOL_SCHEMA: dict[str, Any] = {
                         "input": {
                             "type": "object",
                             "description": (
-                                "Operation-specific strict fields are validated by the local VITA bridge."
+                                "Operation-specific strict fields are validated by "
+                                "the local VITA bridge."
                             ),
                             "additionalProperties": True,
                         },
