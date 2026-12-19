@@ -92,6 +92,8 @@ def test_research_text_returns_answer_and_sources_after_consent(tmp_path) -> Non
     assert response.verification_status == "verified"
     assert response.decision_action == "EXECUTED"
     assert response.decision_trace
+    assert response.decision_trace[0]["decision_status"] == "EXECUTED"
+    assert response.decision_trace[0]["decision_action"] == "PROCEED"
     assert researcher.calls == 1
     assert local.calls == 0
 
