@@ -211,7 +211,7 @@ class WebResearchTransport:
             raise ValueError("web research URL must include a hostname")
         host = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
         default_port = 443 if scheme == "https" else 80
-        actual_port = port or default_port
+        actual_port = default_port if port is None else port
         if actual_port != default_port:
             raise ValueError("web research permits only standard HTTP(S) ports")
         target = urllib.parse.urlunsplit(
