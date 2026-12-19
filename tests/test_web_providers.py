@@ -30,9 +30,9 @@ def test_command_provider_parses_bounded_jsonl() -> None:
         "confidence": 0.8,
     }
     script = (
-        "import json,sys; print(json.dumps({**"
+        "import json,sys; row = "
         + repr(row)
-        + ", 'query': sys.argv[1]}))"
+        + "; row['claim'] += ':' + sys.argv[1]; print(json.dumps(row))"
     )
     provider = CommandResearchProvider(
         name="fixture",
@@ -45,7 +45,7 @@ def test_command_provider_parses_bounded_jsonl() -> None:
     assert len(items) == 1
     assert items[0].provenance == "https://example.com/a"
     assert items[0].confidence == 0.8
-    assert "query" in items[0].claim or items[0].provenance.endswith("/a")
+    assert items[0].claim == "claim-a:question"
 
 
 def test_command_provider_caps_total_stdout_bytes() -> None:
