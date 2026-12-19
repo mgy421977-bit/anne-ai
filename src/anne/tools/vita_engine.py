@@ -358,7 +358,12 @@ class VitaEngineTool:
                 label=f"energy[{index}]",
             )
             data_quality = item.get("data_quality", "invoiced")
-            if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
+            if not isinstance(data_quality, str) or data_quality not in {
+                "measured",
+                "invoiced",
+                "estimated",
+                "missing",
+            }:
                 raise ValueError(f"energy[{index}].data_quality is not supported.")
             facility_id = item.get("facility_id", "")
             note = item.get("note", "")
@@ -483,7 +488,12 @@ class VitaEngineTool:
         energy_type = getattr(models, "EnergyConsumption")
         engine_type = getattr(emission_module, "EmissionEngine")
         data_quality = values.get("data_quality", "invoiced")
-        if data_quality not in {"measured", "invoiced", "estimated", "missing"}:
+        if not isinstance(data_quality, str) or data_quality not in {
+            "measured",
+            "invoiced",
+            "estimated",
+            "missing",
+        }:
             raise ValueError("data_quality is not supported.")
         facility_id = values.get("facility_id", "")
         note = values.get("note", "")
