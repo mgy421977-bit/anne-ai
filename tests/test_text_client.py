@@ -53,6 +53,34 @@ class MultiSourceResearcher(FakeResearcher):
         ]
 
 
+
+class ProgressiveResearcher(FakeResearcher):
+    def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
+        if self.calls == 1:
+            return [
+                EvidenceItem(
+                    source="First source",
+                    claim="Paris is the capital of France.",
+                    kind="web",
+                    provenance="https://source-1.test/result",
+                    confidence=0.9,
+                    passage="Paris is the capital of France.",
+                )
+            ]
+        return [
+            EvidenceItem(
+                source=f"Follow-up source {index}",
+                claim="Paris is the capital of France.",
+                kind="web",
+                provenance=f"https://source-{index}.test/result",
+                confidence=0.9,
+                passage="Paris is the capital of France.",
+            )
+            for index in (2, 3)
+        ]
+
+
 def test_first_text_requires_consent_then_learns_it(tmp_path) -> None:
     local = FakeLocalThinker()
     thinker = MitosTextThinker(
@@ -161,6 +189,24 @@ def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
     assert "kesin bilgi olarak sunmuyorum" in response.text
     assert response.memory_tier == "L3"
     assert response.decision_trace
+    assert researcher.calls == 2
+
+
+def test_bounded_follow_up_research_closes_an_evidence_gap(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
+    researcher = ProgressiveResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
+    )
+    response = thinker.respond("Paris hakkında kaynaklı araştırma yap", research_approved=True)
+    assert researcher.calls == 2
+    assert response.verification_status == "verified"
+    assert response.memory_tier == "L2"
+    assert len(response.sources) >= 2
+    assert len(response.decision_trace) >= 2
 
 
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:
