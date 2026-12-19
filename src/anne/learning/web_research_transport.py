@@ -195,7 +195,7 @@ class WebResearchTransport:
         return [address.compressed for address in addresses]
 
     @staticmethod
-    def _validated_url(url: str) -> tuple[str, str, int, str, str]:
+    def _validated_url(url: str) -> tuple[str, str, int, str]:
         """Validate URL syntax and restrict outbound requests to standard web ports."""
         try:
             parsed = urllib.parse.urlsplit(url)
@@ -217,8 +217,7 @@ class WebResearchTransport:
         target = urllib.parse.urlunsplit(
             ("", "", parsed.path or "/", parsed.query, "")
         )
-        host_header = f"[{host}]" if ":" in host else host
-        return scheme, host, actual_port, target, host_header
+        return scheme, host, actual_port, target
 
     def _open_pinned(
         self, scheme: str, host: str, address: str, port: int
@@ -277,7 +276,7 @@ class WebResearchTransport:
         """Fetch public HTTP(S) content with DNS pinning and strict byte limits."""
         current_url = url
         for redirect_count in range(self.max_redirects + 1):
-            scheme, host, port, target, host_header = self._validated_url(current_url)
+            scheme, host, port, target = self._validated_url(current_url)
             addresses = self._resolve_public_addresses(host, port)
             connection: http.client.HTTPConnection | None = None
             last_error: OSError | None = None
@@ -289,7 +288,6 @@ class WebResearchTransport:
                         "GET",
                         target,
                         headers={
-                            "Host": host_header if port in {80, 443} else f"{host_header}:{port}",
                             "User-Agent": "ANNE-AI/0.3 (+generic-public-web-research)",
                             "Accept": "text/html,application/json,application/xhtml+xml,"
                             "application/xml,text/plain;q=0.9,*/*;q=0.1",
