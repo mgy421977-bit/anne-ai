@@ -4,6 +4,7 @@ from anne.learning.web_providers import (
     ProviderLimits,
     ScraplingProvider,
 )
+from anne.learning.web_research_transport import WebResearchTransport
 
 
 def test_agent_reach_probe_contract(monkeypatch) -> None:
@@ -36,17 +37,11 @@ def test_patchright_probe_contract(monkeypatch) -> None:
 
 
 def test_scrapling_probe_contract() -> None:
-    def fake_fetch(url: str, **_: object) -> object:
-        class Page:
-            status = 200
-
-            @staticmethod
-            def get_all_text(**__: object) -> str:
-                return "bounded evidence"
-
-        return Page()
-
-    provider = ScraplingProvider(fetch_page=fake_fetch)
+    provider = ScraplingProvider(
+        transport=WebResearchTransport(
+            fetcher=lambda _: "<html><body>bounded evidence</body></html>"
+        )
+    )
     items = provider.research("https://example.com")
     assert len(items) == 1
     assert items[0].provenance == "https://example.com"
