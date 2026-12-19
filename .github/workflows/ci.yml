@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, "integration/**"]
+    branches: [main, "integration/**", "fix/**"]
   pull_request:
-    branches: [main, security/p0-web-transport]
+    branches: [main, security/p0-web-transport, integration/vita-contract-v1]
 
 permissions:
   contents: read
