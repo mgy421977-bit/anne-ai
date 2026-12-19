@@ -931,7 +931,8 @@ class FractalMemoryEngine:
                     )
                     if any(not str(item.get(field, "")).strip() for field in required):
                         raise ValueError(
-                            "evidence requires source, type, independence group, kind and provenance"
+                            "evidence requires source, type, independence group, "
+                            "kind and provenance"
                         )
                     identity = tuple(
                         str(item[field])
