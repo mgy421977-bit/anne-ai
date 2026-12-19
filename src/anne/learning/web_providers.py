@@ -17,9 +17,12 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import shlex
 import subprocess
+import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -47,6 +50,8 @@ class ProviderLimits:
     max_claim_chars: int = 2200
     max_passage_chars: int = 1200
     timeout_seconds: float = 20.0
+    max_query_chars: int = 4000
+    max_output_bytes: int = 256 * 1024
 
     def __post_init__(self) -> None:
         if self.max_items < 1:
@@ -55,6 +60,8 @@ class ProviderLimits:
             raise ValueError("text limits must be positive")
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if self.max_query_chars < 1 or self.max_output_bytes < 1:
+            raise ValueError("command query/output limits must be positive")
 
 
 def _now() -> str:
@@ -114,25 +121,92 @@ class CommandResearchProvider:
     def research(self, query: str) -> Sequence[EvidenceItem]:
         if not query.strip() or not self.command:
             return ()
-        try:
-            completed = subprocess.run(
-                [*self.command, query],
-                capture_output=True,
-                text=True,
-                timeout=self.limits.timeout_seconds,
-                check=False,
-                shell=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return ()
-        if completed.returncode != 0:
+        if len(query) > self.limits.max_query_chars:
             return ()
 
+        output_queue: queue.Queue[bytes | None] = queue.Queue(maxsize=4)
+        process: subprocess.Popen[bytes] | None = None
+
+        try:
+            process = subprocess.Popen(
+                [*self.command, query],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                close_fds=True,
+                bufsize=-1,
+            )
+            if process.stdout is None:
+                process.kill()
+                process.wait(timeout=1)
+                return ()
+
+            def drain_stdout() -> None:
+                try:
+                    while True:
+                        chunk = process.stdout.read1(64 * 1024)
+                        if not chunk:
+                            break
+                        output_queue.put(chunk)
+                finally:
+                    output_queue.put(None)
+
+            reader = threading.Thread(
+                target=drain_stdout,
+                name=f"anne-{self.name}-stdout",
+                daemon=True,
+            )
+            reader.start()
+            deadline = time.monotonic() + self.limits.timeout_seconds
+            chunks: list[bytes] = []
+            total_bytes = 0
+            finished = False
+
+            while not finished:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(self.command, self.limits.timeout_seconds)
+                try:
+                    chunk = output_queue.get(timeout=min(0.05, remaining))
+                except queue.Empty:
+                    continue
+                if chunk is None:
+                    finished = True
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > self.limits.max_output_bytes:
+                    process.kill()
+                    process.wait(timeout=1)
+                    return ()
+                chunks.append(chunk)
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(self.command, self.limits.timeout_seconds)
+            return_code = process.wait(timeout=remaining)
+            if return_code != 0:
+                return ()
+            stdout = b"".join(chunks).decode("utf-8", errors="replace")
+        except (OSError, subprocess.SubprocessError, queue.Full):
+            if process is not None and process.poll() is None:
+                process.kill()
+                try:
+                    process.wait(timeout=1)
+                except subprocess.SubprocessError:
+                    pass
+            return ()
+        finally:
+            if process is not None and process.stdout is not None:
+                process.stdout.close()
+
         items: list[EvidenceItem] = []
-        for line in completed.stdout.splitlines()[: self.limits.max_items]:
+        for line in stdout.splitlines()[: self.limits.max_items]:
             try:
                 row = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
                 continue
             claim = str(row.get("claim", "")).strip()
             provenance = str(row.get("provenance", "")).strip()
