@@ -150,21 +150,28 @@ class VitaEngineTool:
         self._ensure_checkout_imports()
         solar_module = importlib.import_module("energy.solar.solar_engine")
         contract_module = importlib.import_module("core.anne_contract_adapter")
-        solar_engine_type = getattr(solar_module, "SolarEngine", None)
+        solar_api = cast(Any, solar_module)
+        solar_engine_type = getattr(solar_api, "SolarEngine", None)
         build_contract = getattr(contract_module, "build_vita_contract", None)
         evaluate_contract = getattr(contract_module, "evaluate_vita_contract", None)
-        if not callable(solar_engine_type) or not callable(build_contract) or not callable(evaluate_contract):
-            raise RuntimeError("Configured VITA checkout does not expose the required v1 contracts.")
+        if (
+            not callable(solar_engine_type)
+            or not callable(build_contract)
+            or not callable(evaluate_contract)
+        ):
+            raise RuntimeError(
+                "Configured VITA checkout does not expose the required v1 contracts."
+            )
 
         kwargs: dict[str, Any] = {
             "location": raw_input["location"],
             "roof_area_m2": raw_input["roof_area_m2"],
             "daily_consumption_kwh": raw_input["daily_consumption_kwh"],
             "panel_code": raw_input.get(
-                "panel_code", getattr(solar_module, "DEFAULT_PANEL_CODE")
+                "panel_code", solar_api.DEFAULT_PANEL_CODE
             ),
             "inverter_code": raw_input.get(
-                "inverter_code", getattr(solar_module, "DEFAULT_INVERTER_CODE")
+                "inverter_code", solar_api.DEFAULT_INVERTER_CODE
             ),
             "specific_yield_kwh_per_kwp_year": raw_input.get(
                 "specific_yield_kwh_per_kwp_year", 1450
