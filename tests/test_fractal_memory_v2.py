@@ -344,3 +344,28 @@ def test_invalid_incremental_evidence_rolls_back_without_partial_append(tmp_path
         "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (record_id,)
     ).fetchone()[0] == 1
     assert engine._row(record_id)["status"] == "CANDIDATE"
+
+
+def test_incremental_stale_evidence_updates_freshness_filter(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "technical_engineering",
+        "stale_incremental",
+        {"value": 10},
+        [evidence("official", 1)],
+    )
+    stale_time = (
+        datetime.now(UTC) - timedelta(days=181)
+    ).isoformat().replace("+00:00", "Z")
+
+    engine.ingest_l3(
+        "technical_engineering",
+        "stale_incremental",
+        {"value": 10},
+        [{**evidence("peer", 1), "retrieved_at": stale_time}],
+    )
+
+    record = engine._row(record_id)
+    result = engine.query_fractal("technical_engineering", "stale_incremental")
+    assert record["anne_ai_filter"]["freshness_valid"] is False
+    assert result.freshness is False
