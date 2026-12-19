@@ -260,3 +260,55 @@ def test_incremental_evidence_never_mutates_a_sealed_l1_record(tmp_path):
     assert engine.conn.execute(
         "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (candidate_id,)
     ).fetchone()[0] == 1
+
+
+def test_incremental_evidence_ingestion_rolls_back_as_one_transaction(tmp_path):
+    engine = FractalMemoryEngine(tmp_path / "memory.db")
+    record_id = engine.ingest_l3(
+        "technical_engineering",
+        "incremental-rollback",
+        {"value": 7},
+        [evidence("official", 1)],
+    )
+
+    with pytest.raises(ValueError):
+        engine.ingest_l3(
+            "technical_engineering",
+            "incremental-rollback",
+            {"value": 7},
+            [evidence("peer", 1), {"source_id": "incomplete"}],
+        )
+
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_evidence WHERE record_id=?", (record_id,)
+    ).fetchone()[0] == 1
+    assert engine.conn.execute(
+        "SELECT COUNT(*) FROM memory_events WHERE record_id=? AND event_type='INGEST_L3_EVIDENCE'",
+        (record_id,),
+    ).fetchone()[0] == 0
+
+
+def test_incremental_evidence_survives_database_reopen(tmp_path):
+    database = tmp_path / "memory.db"
+    engine = FractalMemoryEngine(database)
+    record_id = engine.ingest_l3(
+        "technical_engineering",
+        "persistent-incremental",
+        {"value": 9},
+        [evidence("official", 1)],
+    )
+    engine.ingest_l3(
+        "technical_engineering",
+        "persistent-incremental",
+        {"value": 9},
+        [evidence("peer", 1)],
+    )
+    engine.conn.close()
+
+    reopened = FractalMemoryEngine(database)
+    rows = reopened.conn.execute(
+        "SELECT source_id FROM memory_evidence WHERE record_id=? ORDER BY source_id",
+        (record_id,),
+    ).fetchall()
+
+    assert [row[0] for row in rows] == ["source-official-1", "source-peer-1"]
