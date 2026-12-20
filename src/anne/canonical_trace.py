@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-from anne.core.trace import CycleTrace, TRACE_SCHEMA_VERSION
+from anne.core.trace import TRACE_SCHEMA_VERSION, CycleTrace
 
 _EMPTY: Mapping[str, Any] = MappingProxyType({})
 _FAIL_CLOSED_AGENCY: Mapping[str, Any] = MappingProxyType(
@@ -124,7 +124,7 @@ class CanonicalTrace:
             "re_evaluation", "retry_count", "schema_version", "stage_trace",
             "status", "verification",
         )
-        payload = {key: runtime_payload[key] for key in keys}
+        payload = {key: _plain(runtime_payload[key]) for key in keys}
         payload["schema_version"] = self.schema_version
         payload["re_evaluation"] = _plain(self.re_evaluation)
         payload["provenance"] = _plain(self.provenance)
