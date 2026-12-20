@@ -25,7 +25,7 @@
           {"source":"Publisher B","provenance":"https://beta.example.net/report","claim":"Paris is the capital of France.","passage":"Paris is the capital of France.","confidence":0.9}
         ],
         "follow_up_evidence": [],
-        "expected": {"verification_status":"verified","decision_action":"EXECUTED","verdict":"PROCEED","follow_up_calls":0,"explanation":"İki farklı yayıncı kök alan adında metinsel destek bulundu.","ground_truth":"supported"}
+        "expected": {"verification_status":"verified","decision_action":"EXECUTED","verdict":"ONAYLA","follow_up_calls":0,"explanation":"İki farklı yayıncı kök alan adında metinsel destek bulundu.","ground_truth":"supported"}
       },
       {
         "id": "03",
@@ -93,6 +93,6 @@
   "integrity": {
     "algorithm":"sha256",
     "canonicalization":"UTF-8 JSON; sorted keys; compact separators; ensure_ascii=false; hash of suite object only",
-    "sha256":"1ab607ce02b370858c57db48a8371dbe672069211dd4d06d6d9b1a202c05f1ae"
+    "sha256":"c5bd4c603d057264504e6f3189d7a2dc157c776df67045a7feeec72211f70d95"
   }
 }
