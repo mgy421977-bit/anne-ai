@@ -531,7 +531,7 @@ class MitosTextThinker:
         if (
             research_state is None
             or not research_state.decision.research_allowed
-            or research_gate.action in {"REVIEW", "FAIL_FAST", "REDDET"}
+            or research_gate.action in {"REVIEW", "FAIL_FAST", "REDDET", "HALT", "ABSTAIN"}
         ):
             gate_trace = (
                 research_gate.trace.as_dict()
