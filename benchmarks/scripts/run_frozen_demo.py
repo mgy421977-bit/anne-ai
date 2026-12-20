@@ -296,6 +296,7 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
         "operation": case["vita_request"]["operation"],
         "input": case["vita_request"]["input"],
         "emissions_tco2e": actual,
+        "calculation_status": raw_result.get("status"),
         "expected_emissions_tco2e": expected,
         "factor_tco2e_per_unit": raw_result.get("factor_tco2e_per_unit"),
         "factor_source": raw_result.get("factor_source"),
@@ -525,6 +526,8 @@ def render_report(payload: dict[str, Any]) -> str:
             f"- Actual VITA result: **{vita['emissions_tco2e']} tCO2e**; "
             f"factor: {vita.get('factor_tco2e_per_unit')} tCO2e/kWh."
         )
+        lines.append(f"- VITA calculation status: **{vita.get('calculation_status')}**.")
+        lines.append(f"- Factor source: {vita.get('factor_source')}.")
         lines.append("- Human review required: true; authorization: NOT_GRANTED.")
         lines.append(f"- Pinned VITA commit: `{vita.get('vita_commit')}`.")
         lines.append(f"- Input SHA-256: `{vita.get('input_sha256')}`; result SHA-256: `{vita.get('output_sha256')}`.")
