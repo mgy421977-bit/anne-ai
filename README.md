@@ -514,6 +514,9 @@ python -m pip install -e ".[dev]"
 # Zero-dependency local text entry point; no API key required
 python -m anne.text_cli
 
+# Optional concise six-stage trace
+python -m anne.text_cli --trace
+
 # Example pipeline
 python examples/basic_pipeline.py
 
@@ -533,6 +536,12 @@ Published benchmark artifacts live under `benchmarks/results/`.
 local text session. The `create_offline_agent` example below is a separate
 local-model path: it requires a running OpenAI-compatible model server (for
 example, port `8080`) or Ollama on port `11434`.
+
+On Debian/Ubuntu Linux, install Tkinter before starting the desktop GUI:
+
+```bash
+sudo apt-get install python3-tk
+```
 
 Recommended local checks before merging a change:
 

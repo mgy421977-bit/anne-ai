@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] — Pre-release
+
+- Integrated the audit acceptance gates and the security, memory, VITA contract,
+  canonical MITOS research, frozen six-case demo, and first-run improvements from
+  PRs #169, #170, #172, #174, #175, and #176.
+- Synchronized package metadata with the published v0.1.1 research preview.
+
 ## Local hardening snapshot — 2026-09-08 (not an upstream release)
 
 - Centralized credential-pattern redaction for new parameterized SQLite memory writes,
