@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from anne.core.verification import BoundedMultiSourceVerifier, FactualStatus
+from anne.core.cognitive_state import CognitiveState
+from anne.core.decision_loop import DecisionResult
+from anne.core.evidence import EvidenceGate
+from anne.core.verification import (
+    BoundedMultiSourceVerifier,
+    FactualStatus,
+    VerificationResult,
+)
 from anne.learning.evidence import EvidenceItem
 from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.text_client import MitosTextThinker, ResearchConsentStore
@@ -284,6 +291,50 @@ def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
     )
     assert researcher.calls == 1
     assert response.decision_action == "REVIEW"
+
+
+def test_safety_denials_never_trigger_follow_up_research() -> None:
+    verification = VerificationResult(
+        status=FactualStatus.UNVERIFIED,
+        sources=("https://example.test/source",),
+        reason="Insufficient independent claim support.",
+    )
+    reason = EvidenceGate.reason("unverified")
+    safety_cases = (
+        ({"safety_gate": "DENY"}, {}),
+        ({"safety_allowed": False}, {}),
+        ({}, {"safety_decision": "BLOCK"}),
+        ({}, {"safety_allowed": False}),
+    )
+
+    for context_safety, output_safety in safety_cases:
+        state = CognitiveState(
+            requires_evidence=True,
+            evidence_status="unverified",
+            context_map={
+                "evidence_gate": "blocked",
+                "evidence_gate_reason": reason,
+                **context_safety,
+            },
+        )
+        decision = DecisionResult(
+            status="ABORTED",
+            verdict="ABSTAIN",
+            action="HALT",
+            output={
+                "verdict": "ABSTAIN",
+                "action": "HALT",
+                "reason": reason,
+                "evidence_status": "unverified",
+                **output_safety,
+            },
+            fail_fast={"passed": True},
+            state=state,
+        )
+        assert not MitosTextThinker._is_retryable_evidence_gap(
+            decision,
+            verification,
+        )
 
 
 def test_conflicting_evidence_gets_one_follow_up_then_stays_conflicting(tmp_path) -> None:
