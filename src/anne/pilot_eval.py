@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-
 Action = Literal["ALLOW", "ABSTAIN", "BLOCK"]
 SystemLabel = Literal["base_model", "base_model_plus_anne"]
 
