@@ -12,6 +12,7 @@ from typing import Protocol
 
 from anne.core.cognitive_state import Hypothesis
 from anne.core.decision_loop import DecisionLoop, DecisionResult
+from anne.core.trace import CycleTrace
 from anne.core.evidence import EvidenceGate, evidence_status_from_verification
 from anne.core.verification import (
     BoundedMultiSourceVerifier,
@@ -288,7 +289,7 @@ class MitosTextThinker:
                 )
                 decision_actions.append(decision.action)
                 if decision.trace is not None:
-                    trace_record = decision.trace.as_dict()
+                    trace_record = CycleTrace.from_dict(decision.trace.as_dict()).as_dict()
                     trace_record["decision_status"] = decision.status
                     trace_record["decision_action"] = decision.action
                     trace_record["decision_verdict"] = decision.verdict
