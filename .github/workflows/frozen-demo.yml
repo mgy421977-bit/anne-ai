@@ -16,9 +16,9 @@ jobs:
       PYTHONPATH: .:src
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Check out pinned VITA Engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: mgy421977-bit/VITA-Engine
           ref: 9cc5f7ce9ff53cc410b475f53d02c4152b48b463
