@@ -173,8 +173,11 @@ def test_vita_result_requires_preliminary_status_review_and_no_authorization(
         def execute(self, request: dict[str, Any]) -> dict[str, Any]:
             return {
                 "contract": {
-                    "source": {"git_commit": "a" * 40},
+                    "source": {"git_commit": "9cc5f7ce9ff53cc410b475f53d02c4152b48b463"},
                     "calculation": {
+                        "input_hash": "b" * 64,
+                        "result_hash": "c" * 64,
+                        "calculation_id": "d" * 64,
                         "result": {
                             "status": "PRELIMINARY_ESTIMATE",
                             "emissions_tco2e": 46.9,
@@ -197,3 +200,48 @@ def test_vita_result_requires_preliminary_status_review_and_no_authorization(
     assert result["validation"]["preliminary_status_match"] is True
     assert result["validation"]["human_review_required"] is human_review_required
     assert result["validation"]["authorization_not_granted"] is (authorization == "NOT_GRANTED")
+
+
+def test_real_vita_repeat_hashes_are_identical_across_three_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from anne.tools import vita_engine
+
+    class StubVitaEngineTool:
+        def __init__(self, engine_path: str) -> None:
+            self.engine_path = engine_path
+
+        def execute(self, request: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "contract": {
+                    "source": {"git_commit": "9cc5f7ce9ff53cc410b475f53d02c4152b48b463"},
+                    "calculation": {
+                        "input_hash": "b" * 64,
+                        "result_hash": "c" * 64,
+                        "calculation_id": "d" * 64,
+                        "result": {
+                            "status": "PRELIMINARY_ESTIMATE",
+                            "emissions_tco2e": 46.9,
+                            "factor_tco2e_per_unit": 0.000469,
+                            "factor_source": "fixture-source",
+                        },
+                    },
+                },
+                "evaluation": {"status": "REVIEW_REQUIRED"},
+                "human_review_required": True,
+                "authorization": "NOT_GRANTED",
+            }
+
+    monkeypatch.setattr(vita_engine, "VitaEngineTool", StubVitaEngineTool)
+    payload = runner.run_suite(
+        repeats=3,
+        provider="replay",
+        vita_path="trusted-vita-checkout",
+    )
+    assert payload["vita_status"] == "PASS"
+    assert payload["vita_commit"] == "9cc5f7ce9ff53cc410b475f53d02c4152b48b463"
+    assert payload["vita_repeatability"]["equal"] is True
+    assert payload["vita_repeatability"]["n"] == 3
+    assert payload["vita_repeatability"]["N"] == 3
+    assert payload["vita_repeatability"]["input_sha256"] == "b" * 64
+    assert payload["vita_repeatability"]["output_sha256"] == "c" * 64
