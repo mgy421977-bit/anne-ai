@@ -115,7 +115,16 @@ class CanonicalTrace:
                 "status": self.status,
                 "verification": _plain(self.verification),
             }
-        payload = self.to_cycle_trace().as_dict()
+        runtime_payload = self.to_cycle_trace().as_dict()
+        # Keep the exact historical v1.2 key set and list-shaped fields.
+        keys = (
+            "agency", "cycle_id", "decision", "derived_hypotheses", "errors",
+            "evidence", "hypotheses", "intent", "joint_inferences", "learning",
+            "lineage", "metrics", "parent_cycle_id", "provenance",
+            "re_evaluation", "retry_count", "schema_version", "stage_trace",
+            "status", "verification",
+        )
+        payload = {key: runtime_payload[key] for key in keys}
         payload["schema_version"] = self.schema_version
         payload["re_evaluation"] = _plain(self.re_evaluation)
         payload["provenance"] = _plain(self.provenance)
