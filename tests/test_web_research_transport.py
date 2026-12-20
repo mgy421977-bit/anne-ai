@@ -254,3 +254,52 @@ def test_default_fetcher_enforces_streamed_response_byte_limit(monkeypatch) -> N
         transport._default_fetcher("http://research-result.test/")
 
     assert connection.closed
+
+
+def test_transport_rejects_overlong_url_before_fetch() -> None:
+    import pytest
+
+    calls: list[str] = []
+    transport = WebResearchTransport(
+        fetcher=lambda url: calls.append(url) or "unused",
+        max_url_chars=12,
+    )
+
+    with pytest.raises(ValueError, match="URL exceeds"):
+        transport.fetch("https://example.test/")
+
+    assert calls == []
+
+
+def test_transport_retry_backoff_obeys_one_total_deadline(monkeypatch) -> None:
+    import pytest
+
+    from anne.learning import web_research_transport as transport_module
+
+    now = [100.0]
+    calls: list[str] = []
+
+    def fail(url: str) -> str:
+        calls.append(url)
+        raise OSError("temporary upstream failure")
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(transport_module.time, "monotonic", lambda: now[0])
+    transport = WebResearchTransport(
+        fetcher=fail,
+        timeout_seconds=0.25,
+        retry_policy=RetryPolicy(
+            max_attempts=5,
+            initial_delay_seconds=0.5,
+            max_delay_seconds=1.0,
+        ),
+        sleeper=sleep,
+    )
+
+    with pytest.raises(TimeoutError, match="total timeout"):
+        transport.fetch("https://example.test/")
+
+    assert len(calls) == 1
+    assert now[0] == 100.25
