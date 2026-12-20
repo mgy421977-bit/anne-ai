@@ -1,7 +1,8 @@
-"""Immutable, provider-independent canonical cycle trace.
+"""Backward-compatible adapter for the canonical CycleTrace contract.
 
-The model is intentionally observational. Its conservative defaults never grant
-authorization or imply that an unverified result is safe to execute.
+CycleTrace (schema 1.3) is the sole runtime trace model. This adapter keeps
+the historical CanonicalTrace 1.2 constructor and serialized field layout for
+existing consumers while delegating normalization and JSON encoding to it.
 """
 
 from __future__ import annotations
@@ -12,13 +13,11 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
+from anne.core.trace import CycleTrace, TRACE_SCHEMA_VERSION
+
 _EMPTY: Mapping[str, Any] = MappingProxyType({})
 _FAIL_CLOSED_AGENCY: Mapping[str, Any] = MappingProxyType(
-    {
-        "allowed": False,
-        "human_review_required": True,
-        "authorization": "DENIED",
-    }
+    {"allowed": False, "human_review_required": True, "authorization": "DENIED"}
 )
 _FAIL_CLOSED_DECISION: Mapping[str, Any] = MappingProxyType(
     {
@@ -33,16 +32,14 @@ def _plain(value: Any) -> Any:
     """Convert nested immutable containers into JSON-compatible plain values."""
     if isinstance(value, Mapping):
         return {str(key): _plain(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_plain(item) for item in value]
-    if isinstance(value, list):
+    if isinstance(value, (tuple, list)):
         return [_plain(item) for item in value]
     return value
 
 
 @dataclass(frozen=True)
 class CanonicalTrace:
-    """Versioned observation record for one bounded cognitive cycle."""
+    """Compatibility view of the v1.2 trace; runtime truth lives in CycleTrace."""
 
     cycle_id: str = ""
     status: str = "UNVERIFIED"
@@ -65,33 +62,70 @@ class CanonicalTrace:
     metrics: Mapping[str, Any] = field(default_factory=lambda: _EMPTY)
     errors: tuple[Mapping[str, Any], ...] = ()
 
+    def to_cycle_trace(self) -> CycleTrace:
+        """Adapt legacy fields to the single v1.3 runtime contract."""
+        if not self.cycle_id.strip():
+            raise ValueError("cycle_id must not be empty for CycleTrace")
+        return CycleTrace(
+            cycle_id=self.cycle_id,
+            status=self.status,
+            schema_version=TRACE_SCHEMA_VERSION,
+            parent_cycle_id=self.parent_cycle_id,
+            lineage=self.lineage,
+            retry_count=self.retry_count,
+            stage_trace=self.stage_trace,
+            intent=self.intent,
+            hypotheses=self.hypotheses,
+            evidence=self.evidence,
+            joint_inferences=self.joint_inferences,
+            derived_hypotheses=self.derived_hypotheses,
+            re_evaluation={"records": self.re_evaluation} if self.re_evaluation else {},
+            verification=self.verification,
+            decision=self.decision,
+            agency=self.agency,
+            provenance={"records": self.provenance} if self.provenance else {},
+            learning=self.learning,
+            metrics=self.metrics,
+            errors=self.errors,
+        )
+
     def to_dict(self) -> dict[str, Any]:
-        """Return a deterministic, JSON-compatible representation."""
-        return {
-            "agency": _plain(self.agency),
-            "cycle_id": self.cycle_id,
-            "decision": _plain(self.decision),
-            "derived_hypotheses": _plain(self.derived_hypotheses),
-            "errors": _plain(self.errors),
-            "evidence": _plain(self.evidence),
-            "hypotheses": _plain(self.hypotheses),
-            "intent": _plain(self.intent),
-            "joint_inferences": _plain(self.joint_inferences),
-            "learning": _plain(self.learning),
-            "lineage": _plain(self.lineage),
-            "metrics": _plain(self.metrics),
-            "parent_cycle_id": self.parent_cycle_id,
-            "provenance": _plain(self.provenance),
-            "re_evaluation": _plain(self.re_evaluation),
-            "retry_count": self.retry_count,
-            "schema_version": self.schema_version,
-            "stage_trace": _plain(self.stage_trace),
-            "status": self.status,
-            "verification": _plain(self.verification),
-        }
+        """Return the historical v1.2 payload without changing consumer shape."""
+        if not self.cycle_id.strip():
+            # Preserve the legacy empty/default object; it is not a valid runtime trace.
+            return {
+                "agency": _plain(self.agency),
+                "cycle_id": self.cycle_id,
+                "decision": _plain(self.decision),
+                "derived_hypotheses": _plain(self.derived_hypotheses),
+                "errors": _plain(self.errors),
+                "evidence": _plain(self.evidence),
+                "hypotheses": _plain(self.hypotheses),
+                "intent": _plain(self.intent),
+                "joint_inferences": _plain(self.joint_inferences),
+                "learning": _plain(self.learning),
+                "lineage": _plain(self.lineage),
+                "metrics": _plain(self.metrics),
+                "parent_cycle_id": self.parent_cycle_id,
+                "provenance": _plain(self.provenance),
+                "re_evaluation": _plain(self.re_evaluation),
+                "retry_count": self.retry_count,
+                "schema_version": self.schema_version,
+                "stage_trace": _plain(self.stage_trace),
+                "status": self.status,
+                "verification": _plain(self.verification),
+            }
+        payload = self.to_cycle_trace().as_dict()
+        payload["schema_version"] = self.schema_version
+        payload["re_evaluation"] = _plain(self.re_evaluation)
+        payload["provenance"] = _plain(self.provenance)
+        return payload
 
     def to_json(self) -> str:
-        """Serialize the trace deterministically without escaping Unicode."""
+        """Serialize the compatibility payload deterministically."""
         return json.dumps(
             self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
+
+
+__all__ = ["CanonicalTrace"]
