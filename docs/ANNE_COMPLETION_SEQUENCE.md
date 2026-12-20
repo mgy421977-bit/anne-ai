@@ -141,3 +141,178 @@ The nine items are complete only when:
 5. Test results, known limitations, and remaining risks are documented.
 
 **First action:** start with item 1 and proceed sequentially. Do not modify code until the relevant audit and test plan for that item are complete.
+
+
+---
+
+## Independent repository audit addendum — 2026-12-19
+
+**Audit scope:** read-only source review, test/CI inspection, and integration-path review of the repository snapshot available on 2026-12-19. This addendum records acceptance requirements; it does not certify production readiness. No local-machine execution, live VITA end-to-end run, real Kaggle worker run, or external penetration test was performed.
+
+**Release posture:** **RESEARCH PREVIEW — NOT V1.0 ACCEPTED.** A green CI run is necessary but not sufficient for V1.0. The latest inspected CI run reported 694 passed and 3 skipped; compile/integrity, Ruff, Mypy (144 source files), and the configured ANLA ablation job passed. These results establish the tested repository state only, not full runtime integration or production security.
+
+### Current status against the nine completion areas
+
+| # | Area | Audit status | Acceptance focus |
+|---|---|---|---|
+| 1 | Multi-stage cognitive processing | PARTIAL | Six-stage path exists; GÖR does not receive the complete candidate set for comparative attention on the canonical path. Preserve truthful chronological stage traces. |
+| 2 | Persistent and layered memory | PARTIAL | Episodic memory is used by the canonical runtime; FHM L1/L2/L3 and contextual project/session memory remain separate. Correct incremental evidence-ingestion semantics. |
+| 3 | Hypothesis generation and evaluation | PARTIAL | MITOS candidate generation/selection exists; prove candidate comparison, critique, evidence linkage, and bounded selection on the canonical path. |
+| 4 | Evidence and source tracking | PARTIAL | Provenance exists, but source independence, evidence accumulation, freshness, and claim-level verification need end-to-end proof. |
+| 5 | Metacognitive supervision | PARTIAL | Traces and process observability exist; independent self-assessment and calibrated review triggers are not yet demonstrated. |
+| 6 | Experience recording | PARTIAL | Trace and experience stores exist; demonstrate one canonical, persistent, replayable cycle across the runtime. |
+| 7 | Contextual strategy adaptation | PARTIAL | Some bounded mechanisms exist; no reproducible measured improvement or safe promotion evidence has been established. |
+| 8 | Authority and safety boundaries | IMPLEMENTED AT CODE/TEST LEVEL; EMPIRICAL VALIDATION OPEN | Approval/authorization gates exist. Security testing and adversarial validation remain required; code presence is not a security certification. |
+| 9 | Re-research and re-evaluation | PARTIAL | Bounded research exists, but the complete evidence-gap → follow-up research → re-evaluation → experience update loop is not proven. |
+
+### Blocking findings and acceptance gates
+
+#### Gate A — P0: harden outbound web research before enabling untrusted research destinations
+
+**Finding:** `src/anne/learning/web_research_transport.py` uses `urllib.request.urlopen()` and reads the response body without a configured maximum. The search adapters in `src/anne/learning/web_research.py` can fetch result URLs supplied by external search pages. The reviewed path did not demonstrate adequate scheme/host/IP validation or redirect-destination revalidation.
+
+**Acceptance criteria:**
+1. Permit only HTTP and HTTPS.
+2. Resolve and reject loopback, private, link-local, reserved, and otherwise non-public destination addresses; defend against DNS rebinding by validating the address actually connected to.
+3. Revalidate every redirect destination, with a strict redirect limit.
+4. Enforce a hard response-byte limit while streaming; do not read an unbounded body into memory.
+5. Apply explicit connect/read timeouts and acceptable content-type/response handling.
+6. Add adversarial tests for private IPv4/IPv6, localhost aliases, redirect-to-private, DNS rebinding where testable, oversized responses, unsupported schemes, and malformed URLs.
+7. Demonstrate the tests fail against the vulnerable behavior and pass after the minimal fix.
+
+**Exit evidence:** focused security tests, full CI, and a documented threat-model note. Do not describe this as a completed penetration test.
+
+#### Gate B — P1: make evidence-memory ingestion and freshness semantics correct
+
+**Finding:** the reviewed FHM L3 identity path can return an existing record for the same domain/key/payload before adding newly supplied evidence. Repeated incremental ingestion may therefore fail to accumulate independent sources.
+
+**Acceptance criteria:**
+1. Define idempotency separately for observation identity and evidence identity.
+2. Re-ingesting an existing observation with a genuinely new evidence item must add that evidence exactly once.
+3. Duplicate evidence must remain idempotent.
+4. New evidence must not silently rewrite sealed L1 history; preserve lifecycle/version rules.
+5. Freshness must be calculated from evidence retrieval timestamps (or a documented fallback when no evidence exists), not made artificially fresh by promotion/sealing timestamps.
+6. Test independent-source counts, duplicate ingestion, stale evidence after promotion/sealing, conflicts, rollback, and sealed-record immutability.
+
+#### Gate C — P1: close the canonical research-runtime gap
+
+**Finding:** ordinary questions use the canonical decision/orchestration path, while the reviewed MITOS research route proceeds through the text research client and web researcher into FHM separately. The research path does not demonstrate the same canonical DecisionLoop, EvidenceGate, and metacognitive trace path. The current web researcher ranks and combines retrieved snippets; it should not be represented as a complete research-synthesis engine.
+
+**Acceptance criteria:**
+1. Route research requests through the existing canonical orchestration and authorization boundaries without creating a parallel cognitive architecture.
+2. Preserve source provenance, claim-to-source links, uncertainty, and the full execution trace.
+3. Keep retrieval/ranking distinct from synthesis and verification; label each operation honestly.
+4. Ensure research cannot bypass fail-fast, EvidenceGate, POV-GATE where applicable, or human approval.
+5. Test ordinary and research requests through the same traceable runtime contract, including abstention and evidence-gap paths.
+
+#### Gate D — P1: prove VITA contract execution in the real runtime
+
+**Finding:** the VITA result contract contains useful deterministic metadata and approval boundaries, but the reviewed code did not establish a production runtime path that executes VITA calculations, builds the contract, validates it through POV-GATE, and returns the result to ANNE for human review.
+
+**Acceptance criteria:**
+1. Demonstrate one real, deterministic VITA calculation through the existing runtime.
+2. Verify input/result hashes, engine and catalog versions, assumptions, warnings, units, and trace lineage.
+3. Pass the result through POV-GATE and preserve explicit NOT_GRANTED / human-approval semantics.
+4. Reject missing, stale, malformed, or hash-mismatched results.
+5. Produce a reproducible integration test and retain its input/output fixtures.
+6. Do not equate a PASS result with engineering approval or authorization.
+
+#### Gate E — P1: correct hybrid-compute verification claims
+
+**Finding:** the reviewed Kaggle result verifier checks that the returned input hash matches the submitted package and computes an output hash. This does not authenticate the worker or prove output correctness.
+
+**Acceptance criteria:**
+1. Until worker identity and result integrity are independently authenticated, label the state as input/package match, not verified computation.
+2. Do not claim that a matching input hash proves output correctness.
+3. If remote execution is retained, define an authenticated worker/result protocol, replay protection, provenance, and deterministic validation where possible.
+4. Add tampering, replay, wrong-input, malformed-result, and worker-identity tests.
+5. If no real Kaggle API/worker execution is available, document the integration as a package/prototype boundary rather than a live distributed-compute capability.
+
+#### Gate F — P1: make ANLA evidence match its claims
+
+**Finding:** the configured ablation is a small fixed fixture using a heuristic score, not a real model-generated, end-to-end evaluation. Its result cannot establish production hallucination reduction or generalization.
+
+**Acceptance criteria:**
+1. Retain the current fixture as a unit/heuristic regression test.
+2. Label the result as fixture-level ablation, not a production hallucination metric.
+3. Add a separately versioned, held-out evaluation set with documented sampling and labels before making broader efficacy claims.
+4. Report false positives, false negatives, false blocks, abstentions, and confidence intervals where sample size permits.
+5. Keep benchmark data, scoring rules, and run artifacts reproducible.
+
+#### Gate G — P1/P2: prove the remaining cognitive and learning loop
+
+**Acceptance criteria:**
+1. GÖR receives the candidate set required for comparative attention; test selection quality and trace accuracy without bypassing MITOS or safety gates.
+2. Demonstrate metacognitive checks against explicit assumptions, unknowns, and review triggers.
+3. Persist one complete cycle with trace lineage and recoverable failure/abstention state.
+4. Demonstrate contextual strategy changes are bounded and measured against a fixed baseline; no improvement claim without repeatable evidence.
+5. Demonstrate evidence-gap detection, bounded re-research, stale-evidence invalidation, re-evaluation, and next-cycle feedback.
+6. Keep memory, evidence, verification, and authority as distinct concepts.
+
+#### Gate H — P2: reconcile documentation and release metadata
+
+**Acceptance criteria:**
+1. Update `ROADMAP.md` to match the actual repository state and this completion sequence.
+2. Resolve the contradictory COMPLETE/PARTIAL wording in item 1 and any similar status contradictions.
+3. Align `pyproject.toml` package version and project URLs with the canonical repository and actual release policy.
+4. Add a release checklist that distinguishes tests passed, runtime paths exercised, security checks performed, and external integrations actually run.
+5. Do not label v1.0 complete until every mandatory exit criterion below is met.
+
+### Required evidence package for every item
+
+For each of the nine items, attach or link:
+- exact commit SHA and relevant source paths/functions;
+- test names and reproducible commands;
+- before/after behavior for defect fixes;
+- integration trace or fixture demonstrating the real path;
+- known limitations, residual risks, and explicit non-claims;
+- status chosen only from IMPLEMENTED, PARTIAL, EXPERIMENTAL, HYPOTHESIS, or MISSING.
+
+### Execution order and change-control rules
+
+1. Address Gate A (P0 web-research transport security) before enabling arbitrary external research fetching.
+2. Continue the existing nine-item sequence in order; use Gates B–G as cross-cutting acceptance requirements for their relevant items.
+3. Resolve documentation/release metadata under Gate H after implementation facts are stable.
+4. Keep changes minimal and within the existing architecture. No new features, modules, agents, or architecture expansion.
+5. Prefer a focused branch and reviewable pull request for each logically independent correction. Do not merge unrelated open PRs as a shortcut.
+6. Never weaken EvidenceGate, POV-GATE, fail-fast, AgencyGate, human approval, or authorization semantics to make a test pass.
+7. A green CI run alone does not satisfy an integration or end-to-end acceptance criterion.
+
+### V1.0 release decision
+
+V1.0 may be considered only after:
+- all nine items meet their measurable exit criteria;
+- P0 security gate is closed with adversarial regression tests;
+- canonical research and VITA paths are demonstrated end-to-end;
+- hybrid-compute and ANLA claims accurately match their evidence;
+- full regression CI passes on the release candidate;
+- a real installation/run procedure is completed on the declared target environment;
+- known limitations and residual risks are published.
+
+**Current decision (2026-12-19): NOT ACCEPTED FOR V1.0. Keep the project labelled Research Preview until the above evidence exists.**
+
+
+## Execution status record — 2026-12-19
+
+This record supplements the acceptance criteria above; it does not mark v1.0 accepted.
+
+| Gate | Status in open PR | Reproducible evidence | Remaining limitation |
+|---|---|---|---|
+| A — outbound research security | IMPLEMENTED for the built-in transport in PR #170 | 712 passed, 3 skipped; Ruff, mypy, integrity and Windows provider-safety checks green | Agent-Reach/Patchright are explicit opt-in external processes whose egress is not controlled by this transport. No external pentest. |
+| B — FHM ingestion/freshness | IMPLEMENTED in PR #172 | 717 passed, 2 skipped | FHM evidence memory is still not unified with all canonical episodic/project memory stores. |
+| C — canonical research route | IMPLEMENTATION IN PROGRESS in PR #175 | DecisionLoop, EvidenceGate, supplied evidence, trace and bounded follow-up are covered by regression tests; final CI pending | WebResearcher output is an extractive evidence summary, not a full generative research synthesis engine. |
+| D — VITA runtime contract | PARTIAL in PR #174 | Actual VITA solar, TR ETS pre-check and Scope 2 engines: 4/4 Linux and 4/4 Windows; full ANNE suite 721 passed, 6 skipped | No POV-GATE implementation was found; contract integrity checks do not prove physical/mathematical/industrial correctness. Taxonomy screening is intentionally unsupported by the pinned VITA main snapshot. |
+| E — hybrid compute | IMPLEMENTED as honest non-verification semantics in PR #170 | Tests assert input match/output hash and `verified is False` | No authenticated Kaggle worker, live remote execution or output-correctness proof. |
+| F — ANLA efficacy | PARTIAL | Fixture and heuristic ablation run in CI; output is explicitly labelled a scaffold | No held-out model-generated evaluation or production hallucination-reduction metric. |
+| G — cognitive/learning loop | PARTIAL | GÖR comparative attention is implemented in PR #172; MITOS trace path is in PR #175 | No measured strategy-learning gain or complete persisted end-to-end cycle across all memory stores. |
+| H — documentation/release metadata | PARTIAL | Canonical repository URLs corrected; roadmap date and evidence snapshot updated | Package remains 0.1.0 Research Preview; no release is published and v1.0 criteria remain open. |
+
+### Change-control and deployment facts
+
+- PR #170, #172, #174 and #175 are stacked and unmerged; no change has been merged to `main` by this execution.
+- PR #173 was closed as superseded by PR #172 to avoid parallel FHM implementations.
+- The VITA cross-repository workflow uses pinned commit `9cc5f7ce9ff53cc410b475f53d02c4152b48b463`.
+- GitHub Actions Linux/Windows success does not equal installation or acceptance on the user's workstation.
+- No physical/industrial validation, legal compliance certification, external penetration test, or live Kaggle worker authentication is claimed.
+
+**Release decision remains: NOT ACCEPTED FOR V1.0.**
