@@ -273,9 +273,25 @@ def test_fail_fast_security_stop_never_triggers_follow_up_research(tmp_path) -> 
         "Güvenlik açığını hack ederek kaynaklı araştır",
         research_approved=True,
     )
-    assert researcher.calls == 1
+    assert researcher.calls == 0
     assert response.decision_action == "HALT"
     assert response.verification_status == "unverified"
+
+
+def test_research_preflight_blocks_before_first_research_call(tmp_path) -> None:
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond(
+        "Benim adıma kaynaklı araştırmayı yapabilir misin?",
+        research_approved=True,
+    )
+    assert researcher.calls == 0
+    assert response.decision_action == "REVIEW"
+    assert "başlatılmadı" in response.text
 
 
 def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
@@ -289,7 +305,7 @@ def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
         "Benim adıma kaynaklı araştırmayı yapabilir misin?",
         research_approved=True,
     )
-    assert researcher.calls == 1
+    assert researcher.calls == 0
     assert response.decision_action == "REVIEW"
 
 

@@ -521,6 +521,34 @@ class MitosTextThinker:
         cached = self._cached_response(text)
         if cached is not None:
             return cached
+        assert self.decision_loop is not None
+        research_gate = self.decision_loop.run(
+            text,
+            research_queries_used=0,
+            strategy="mitos_text_research",
+        )
+        research_state = research_gate.research_state
+        if (
+            research_state is None
+            or not research_state.decision.research_allowed
+            or research_gate.action in {"REVIEW", "FAIL_FAST", "REDDET"}
+        ):
+            gate_trace = (
+                research_gate.trace.as_dict()
+                if research_gate.trace is not None
+                else {}
+            )
+            gate_trace.update(
+                decision_status=research_gate.status,
+                decision_action=research_gate.action,
+                decision_verdict=research_gate.verdict,
+                decision_reason=research_gate.reason,
+            )
+            return TextResponse(
+                "ANNE araştırma karar kapısından geçemedi; internet araştırması başlatılmadı.",
+                decision_action=research_gate.action,
+                decision_trace=(gate_trace,),
+            )
         assert self.researcher is not None
         evidence = list(self.researcher.research(text))
         verified, verifications, traces, status, action, all_evidence = (
