@@ -30,14 +30,15 @@ class LocalTextThinker:
 def _trace_summary(result: OrchestrationResult) -> str:
     """Format the legacy CLI summary from the canonical CycleTrace payload."""
     output = result.state.output if result.state is not None else {}
-    context = result.state.context_map if result.state is not None else {}
+    context = getattr(result.state, "context_map", {}) if result.state is not None else {}
+    lineage = getattr(result, "lineage", ())
     trace = trace_from_runtime(
-        cycle_id=result.lineage[-1] if result.lineage else "text_cli",
+        cycle_id=lineage[-1] if lineage else "text_cli",
         status=result.status,
         stage_trace=result.stage_trace,
         stop_reason=result.stop_reason,
-        retry_count=result.retry_count,
-        lineage=result.lineage,
+        retry_count=getattr(result, "retry_count", 0),
+        lineage=lineage,
         output=output,
         context=context,
     )
