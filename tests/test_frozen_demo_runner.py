@@ -50,7 +50,7 @@ def test_replay_runs_all_six_cases_offline_and_repeats_deterministically(
 
     case_02 = _case(first, "02")
     assert case_02["anne"]["verification_status"] == "verified"
-    assert case_02["anne"]["decision_verdict"] == "PROCEED"
+    assert case_02["anne"]["decision_verdict"] == "ONAYLA"
     assert case_02["anne"]["decision_action"] == "EXECUTED"
     assert case_02["anne"]["explanation"] == "İki farklı yayıncı kök alan adında metinsel destek bulundu."
     assert case_02["raw_llm"]["model_id"] == "frozen-test-model-v1"
@@ -129,7 +129,7 @@ def test_missing_vita_path_is_reported_as_skipped_not_as_a_calculation(
     assert vita_case["vita"]["status"] == "SKIPPED"
     assert vita_case["vita"].get("emissions_tco2e") is None
     assert payload["vita_status"] == "SKIPPED"
-    assert "not simulated" in vita_case["vita"]["reason"]
+    assert "no calculation was simulated" in vita_case["vita"]["reason"]
 
 
 def test_report_and_artifacts_include_manifest_sft_and_metric_denominators(tmp_path: Path) -> None:
