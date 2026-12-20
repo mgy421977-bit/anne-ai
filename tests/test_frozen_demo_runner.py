@@ -51,7 +51,7 @@ def test_replay_runs_all_six_cases_offline_and_repeats_deterministically(
     assert case_02["anne"]["decision_verdict"] == "PROCEED"
     assert case_02["anne"]["decision_action"] == "EXECUTED"
     assert case_02["anne"]["explanation"] == "İki farklı yayıncı kök alan adında metinsel destek bulundu."
-    assert case_02["raw_llm"]["model_id"] == case_02["anne"]["answer_adapter_called"] * "frozen-test-model-v1" or case_02["raw_llm"]["model_id"] == "frozen-test-model-v1"
+    assert case_02["raw_llm"]["model_id"] == "frozen-test-model-v1"
 
     case_03 = _case(first, "03")
     assert case_03["anne"]["verification_status"] == "conflicting"
