@@ -14,7 +14,7 @@ from anne.memory.fractal_memory import FractalMemory
 from anne.mythos.engine import MythosEngine
 from anne.runtime import AnneRequest, AnneRuntime
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = [
     "AnneMythosBridge",
     "CognitiveState",
