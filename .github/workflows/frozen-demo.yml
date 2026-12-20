@@ -24,7 +24,7 @@ jobs:
           ref: 9cc5f7ce9ff53cc410b475f53d02c4152b48b463
           path: VITA-Engine
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install pinned VITA dependencies
