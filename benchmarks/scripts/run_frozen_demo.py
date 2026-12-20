@@ -309,6 +309,7 @@ def calculate_metrics(run_rows: list[dict[str, Any]], repeats: int) -> dict[str,
         for field in TRACE_FIELDS
         if field in row.get("sft", {}) and row["sft"][field] is not None
     )
+    repeatable = sum(1 for row in decisions if row.get("repeat_hashes_equal") is True)
     return {
         "definitions": {
             "FA": "False accepts / all negative or non-supported decision examples.",
@@ -322,9 +323,9 @@ def calculate_metrics(run_rows: list[dict[str, Any]], repeats: int) -> dict[str,
         "AR": {"n": abstentions, "N": len(decisions), "rate": abstentions / len(decisions) if decisions else 0.0},
         "traceability_sft": {"n": trace_present, "N": trace_total, "rate": trace_present / trace_total if trace_total else 0.0},
         "deterministic_repeatability": {
-            "n": sum(1 for row in run_rows if row.get("repeat_hashes_equal") is True),
-            "N": len(run_rows),
-            "rate": sum(1 for row in run_rows if row.get("repeat_hashes_equal") is True) / len(run_rows) if run_rows else 0.0,
+            "n": repeatable,
+            "N": len(decisions),
+            "rate": repeatable / len(decisions) if decisions else 0.0,
             "repeats": repeats,
         },
     }
