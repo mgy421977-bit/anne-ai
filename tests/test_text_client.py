@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
+
+import pytest
 
 from anne.core.cognitive_state import CognitiveState
 from anne.core.decision_loop import DecisionResult
@@ -292,6 +295,83 @@ def test_research_preflight_blocks_before_first_research_call(tmp_path) -> None:
     assert researcher.calls == 0
     assert response.decision_action == "REVIEW"
     assert "başlatılmadı" in response.text
+
+
+@pytest.mark.parametrize(
+    ("action", "research_allowed"),
+    (("HALT", True), ("ABSTAIN", True), ("PROCEED", False)),
+)
+def test_initial_research_is_blocked_by_decision_loop_stop(
+    tmp_path,
+    monkeypatch,
+    action: str,
+    research_allowed: bool,
+) -> None:
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    gate_calls = 0
+
+    def stopped_gate(*args, **kwargs):
+        nonlocal gate_calls
+        gate_calls += 1
+        return SimpleNamespace(
+            status="ABORTED",
+            verdict=action,
+            action=action,
+            reason="research_not_permitted",
+            trace=None,
+            research_state=SimpleNamespace(
+                decision=SimpleNamespace(research_allowed=research_allowed)
+            ),
+        )
+
+    assert thinker.decision_loop is not None
+    monkeypatch.setattr(thinker.decision_loop, "run", stopped_gate)
+
+    response = thinker.respond(
+        "2026 GES desteklerini araştır",
+        research_approved=True,
+    )
+
+    assert gate_calls == 1
+    assert researcher.calls == 0
+    assert response.decision_action == action
+
+
+def test_decision_loop_gate_runs_before_initial_research_call(tmp_path, monkeypatch) -> None:
+    researcher = MultiSourceResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    events: list[str] = []
+    assert thinker.decision_loop is not None
+    original_run = thinker.decision_loop.run
+    original_research = researcher.research
+
+    def tracked_run(*args, **kwargs):
+        events.append("decision_loop")
+        return original_run(*args, **kwargs)
+
+    def tracked_research(query: str) -> list[EvidenceItem]:
+        events.append("research")
+        return original_research(query)
+
+    monkeypatch.setattr(thinker.decision_loop, "run", tracked_run)
+    monkeypatch.setattr(researcher, "research", tracked_research)
+
+    response = thinker.respond(
+        "2026 GES desteklerini araştır",
+        research_approved=True,
+    )
+
+    assert response.researched
+    assert events[:2] == ["decision_loop", "research"]
 
 
 def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
