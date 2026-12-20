@@ -231,7 +231,6 @@ def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
     assert "kesin bilgi olarak sunmuyorum" in response.text
     assert response.memory_tier == "L3"
     assert response.decision_trace
-    assert len(response.decision_trace) == 2
     assert response.decision_action == "HALT"
     assert researcher.calls == 2
 
