@@ -48,7 +48,7 @@ jobs:
           VITA_ENGINE_PATH: ${{ github.workspace }}/VITA-Engine
         run: python benchmarks/scripts/run_frozen_demo.py --suite anne-6case-v1 --repeats 3 --provider replay --vita-path "$VITA_ENGINE_PATH" --out-dir runs/ci
       - name: Upload frozen demo report and traces
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anne-frozen-6case-v1
           path: runs/ci/**

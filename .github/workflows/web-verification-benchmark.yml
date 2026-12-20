@@ -33,7 +33,7 @@ jobs:
         run: python benchmarks/scripts/run_web_verification_v02.py
 
       - name: Upload benchmark artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anne-web-verification-v02
           path: benchmarks/results/web_verification_v02_*.json

@@ -89,7 +89,7 @@ jobs:
       - name: Run ANLA ON vs OFF ablation
         run: python benchmarks/scripts/run_anla_ablation.py
       - name: Upload raw ablation result
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anla-ablation-result
           path: benchmarks/results/*_anla_ablation.json
