@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
 from anne.compute import HybridComputeRouter, PrivacyLevel, TaskProfile
@@ -42,10 +45,25 @@ def test_kaggle_package_redacts_and_is_deterministic() -> None:
 def test_kaggle_result_requires_matching_input() -> None:
     profile = TaskProfile("simulate", requires_tpu=True, privacy_level=PrivacyLevel.PUBLIC)
     package = HybridComputeRouter.create_kaggle_package(profile, {"seed": 7})
-    result = HybridComputeRouter.verify_kaggle_result(package, {"value": 42}, package.input_sha256)
-    assert result.verified
+    result = HybridComputeRouter.inspect_kaggle_result(
+        package, {"value": 42}, package.input_sha256
+    )
+    assert result.input_matched
+    assert result.output_hashed
+    assert result.verified is False
+    expected_output = json.dumps(
+        {"value": 42}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    assert result.output_sha256 == hashlib.sha256(
+        expected_output.encode("utf-8")
+    ).hexdigest()
+    # Legacy API remains available but cannot certify an untrusted worker.
+    legacy = HybridComputeRouter.verify_kaggle_result(
+        package, {"value": 42}, package.input_sha256
+    )
+    assert legacy.verified is False
     with pytest.raises(ValueError):
-        HybridComputeRouter.verify_kaggle_result(package, {"value": 42}, "wrong")
+        HybridComputeRouter.inspect_kaggle_result(package, {"value": 42}, "wrong")
 
 
 def test_local_execution_rejects_tpu_work() -> None:

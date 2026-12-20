@@ -199,11 +199,13 @@ ANNE now exposes a bounded provider registry for optional external web-retrieval
 
 Supported adapters:
 
-- **Agent Reach** — external capability/router adapter. Set `ANNE_AGENT_REACH_COMMAND` to an approved local JSONL research wrapper.
-- **Scrapling** — optional direct URL retrieval adapter. Enable with `ANNE_SCRAPLING_ENABLED=1` and install the `research` extra.
-- **Patchright Enhanced** — external browser-worker adapter. Set `ANNE_PATCHRIGHT_COMMAND` to an approved local JSONL worker.
+- **Agent Reach** — trusted external capability/router worker. Set `ANNE_AGENT_REACH_COMMAND` to an approved local JSONL wrapper **and** explicitly set `ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH=1`.
+- **Scrapling-compatible URL provider** — the historical provider name is retained for compatibility, but URL retrieval is performed by ANNE's hardened standard-library transport. Enable with `ANNE_SCRAPLING_ENABLED=1`; no third-party browser fetcher is allowed to bypass the transport.
+- **Patchright Enhanced** — trusted external browser worker. Set `ANNE_PATCHRIGHT_COMMAND` to an approved local JSONL worker **and** explicitly set `ANNE_ALLOW_UNSANDBOXED_EXTERNAL_RESEARCH=1`.
 
-The command adapters use argument lists, no shell execution, bounded time/output, and fail closed. Credentials/cookies are intentionally kept outside ANNE's evidence objects.
+The built-in transport restricts requests to HTTP/HTTPS standard ports, rejects non-public DNS destinations, pins connections to validated IPs, revalidates redirects, enforces a 2 MiB response-body cap and a total fetch deadline, and rejects unsupported content encodings/types. External command workers receive one query argument (no shell), a bounded runtime, a 4,000-character query limit, and a 256 KiB stdout limit.
+
+**External-process trust boundary:** Agent Reach and Patchright workers run as separate local processes. ANNE can bound their runtime and captured stdout, but it cannot enforce their network egress policy or sandbox child processes. Only enable trusted wrappers, and use OS/container-level egress restrictions if these workers handle untrusted URLs or inputs. Their output remains unverified evidence.
 
 The external provider layer is integrated with `WebResearcher`, `DerivedResearchExecutor`, and bounded re-evaluation through the existing research-provider contract. It does not bypass verification, corroboration, metacognition, or the human/agency boundary.
 

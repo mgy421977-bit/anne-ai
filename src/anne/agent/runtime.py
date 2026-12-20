@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import weakref
 from collections.abc import Callable
@@ -44,11 +45,55 @@ from anne.providers.gemini import GeminiProvider
 from anne.providers.local import LocalProvider
 from anne.providers.openrouter import OpenRouterProvider
 from anne.runtime import AnneRuntime
-from anne.safety.policy import ToolPolicy, redact_sensitive
+from anne.safety.policy import ToolMetadata, ToolPolicy, redact_sensitive
 from anne.semantics.core import frame_from_text
 from anne.semantics.structured import Ontology, parse_structured_frame
 from anne.tools.github_repo import GitHubRepoTool
 from anne.tools.local_files import LocalFilesTool
+from anne.tools.vita_engine import VitaEngineTool
+
+_VITA_TOOL_SCHEMA: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "vita_engine_assess",
+        "description": (
+            "Run allow-listed local VITA calculations: solar sizing, energy compliance/TR ETS "
+            "pre-check, or Scope 2 electricity emissions. "
+            "Outputs are preliminary and require review."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "request": {
+                    "type": "object",
+                    "properties": {
+                        "request_id": {"type": "string"},
+                        "operation": {
+                            "type": "string",
+                            "enum": [
+                                "solar_assess",
+                                "compliance_assess",
+                                "emission_scope2_electricity_assess",
+                            ],
+                        },
+                        "input": {
+                            "type": "object",
+                            "description": (
+                                "Operation-specific strict fields are validated by "
+                                "the local VITA bridge."
+                            ),
+                            "additionalProperties": True,
+                        },
+                    },
+                    "required": ["request_id", "operation", "input"],
+                    "additionalProperties": False,
+                }
+            },
+            "required": ["request"],
+            "additionalProperties": False,
+        },
+    },
+}
 
 
 @dataclass
@@ -230,6 +275,7 @@ omit only when no semantic extraction is useful.
         require_verified_response: bool = False,
         decision_loop: DecisionLoop | None = None,
         freshness_policy: FreshnessPolicy | None = None,
+        vita_engine_path: str | Path | None = None,
     ) -> None:
         self.model = model
         self.response_verifier = response_verifier
@@ -259,6 +305,7 @@ omit only when no semantic extraction is useful.
         self._last_research_ledger: EvidenceLedger | None = None
         self._last_research_question: str | None = None
         self.tools = _GuardedToolRegistry()
+        self.tool_schemas = list(self.TOOL_SCHEMAS)
         self.tools.update(
             {
                 "local_list": self.local_tools.list,
@@ -266,6 +313,20 @@ omit only when no semantic extraction is useful.
                 "web_research": self._web_research,
             }
         )
+        configured_vita_path = vita_engine_path or os.environ.get("VITA_ENGINE_PATH")
+        if configured_vita_path:
+            self.vita_engine_tool = VitaEngineTool(configured_vita_path)
+            self.tools["vita_engine_assess"] = self._vita_engine_assess
+            self.tool_policy.allowed_tools.add("vita_engine_assess")
+            self.tool_policy.tool_metadata["vita_engine_assess"] = ToolMetadata(
+                risk=0.15,
+                reversible=True,
+                authority_required=False,
+                evidence_required=False,
+                side_effect=False,
+                human_review_required=False,
+            )
+            self.tool_schemas.append(_VITA_TOOL_SCHEMA)
         if isinstance(memory, GitHubMemory):
             self.github_tools = GitHubRepoTool(
                 memory.token, memory.repository, memory.branch
@@ -277,6 +338,10 @@ omit only when no semantic extraction is useful.
                     "github_search": self.github_tools.search_code,
                 }
             )
+
+    def _vita_engine_assess(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Run VITA locally; its result remains preliminary and unauthorized."""
+        return self.vita_engine_tool.execute(request)
 
     def _create_research_plan(self, query: str) -> ResearchPlan:
         """Create a bounded, inspectable plan before web research executes."""

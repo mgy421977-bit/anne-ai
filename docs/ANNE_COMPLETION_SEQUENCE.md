@@ -55,9 +55,9 @@ The orchestrator previously pre-populated its trace with GÖR, MITOS, and SELECT
 - Preserve the full chronological trace across retry and early-exit paths instead of truncating it to the first four entries.
 - Update success/rejection trace tests and add direct-pipeline and retry-trace regression tests.
 
-### Remaining integration gap (carried to item 3)
+### Comparative attention correction
 
-The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` with only the already-selected candidate. Thus the GÖR stage is present and executed, but the canonical path does not expose the full candidate set to GÖR for comparative attention. This is carried forward to item 3 (hypothesis generation/evaluation) and does not block item 1's execution-order and trace-accuracy exit criteria.
+The canonical orchestrator now passes the selected MITOS candidate first and the remaining generated candidates to GÖR. GÖR keeps ANNE's selected candidate as its attention focus, compares the complete set for the lowest-probability alternatives, preserves every candidate below the low-probability threshold, and records a bounded comparison summary in the cognitive state. Regression coverage verifies the full candidate count, selected focus, and low-probability preservation.
 
 ### Test plan and exit criteria
 
@@ -106,7 +106,7 @@ The canonical orchestrator currently calls `pipeline.gor(state, [hypothesis])` w
 - The canonical cognitive runtime uses `FractalMemory` only. L1/L2/L3 evidence memory and project/session memory are implemented but not connected to its BAK/research/re-evaluation path.
 - The agent interaction archive, episodic decision memory, evidence-tier memory, and project/session context are separate stores with no single lifecycle/retrieval coordinator.
 - FHM v2 `query_fractal()` originally computed freshness from the selected record's `updated_at`, while L2 promotion and seal-candidate checks use each evidence row's `retrieved_at`. Sealing/promotion updates record timestamps, so query freshness could remain true after underlying evidence exceeded its domain TTL. A correction is now in the working branch: query freshness is calculated from all evidence retrieval timestamps (or record creation time when no evidence exists). A regression test covers stale evidence after sealing.
-- FHM v2 hashes payload identity without evidence. When an identical domain/key/payload is ingested again, `ingest_l3()` returns the existing record before inserting any newly supplied evidence. If sources arrive across separate calls, later independent evidence is not accumulated. Intended batch-only versus incremental-ingestion semantics need a regression test and explicit decision.
+- FHM v2 hashes payload identity without evidence. `ingest_l3()` now accumulates distinct source evidence across calls on mutable L3 CANDIDATE and L2 VERIFIED records. Stable source identity prevents repeated retrievals from inflating independent-evidence counts; a later retrieval refreshes that source's `retrieved_at`. SEALED L1 history is immutable: genuinely new evidence starts a separate L3 candidate, while re-ingesting only already-recorded evidence remains idempotent. Regression tests cover incremental promotion, deduplication, retrieval refresh, L2 accumulation, sealed-L1 immutability, and transaction rollback.
 - `GitHubMemory` applies credential redaction but does not call the FHM PII sanitizer; retention and personal-data handling should be checked before treating it as a general-purpose memory store.
 - Historical decisions are correctly marked as context-only in the decision trace; memory is not treated as factual verification or action authority.
 
