@@ -226,7 +226,7 @@ def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
         ResearchConsentStore(tmp_path / "preferences.json"),
         memory,
     )
-    response = thinker.respond("2026 GES desteklerini araştır", research_approved=True)
+    response = thinker.respond("2026 GES desteklerini kaynaklı araştır", research_approved=True)
     assert response.verification_status == "unverified"
     assert "kesin bilgi olarak sunmuyorum" in response.text
     assert response.memory_tier == "L3"
@@ -288,11 +288,13 @@ def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
 
 
 def test_conflicting_evidence_gets_one_follow_up_then_stays_conflicting(tmp_path) -> None:
+    memory = FractalMemoryEngine(tmp_path / "memory.db")
     researcher = ConflictingResearcher()
     thinker = MitosTextThinker(
         FakeLocalThinker(),
         researcher,
         ResearchConsentStore(tmp_path / "preferences.json"),
+        memory,
     )
     response = thinker.respond(
         "Paris hakkında kaynaklı araştırma yap",
