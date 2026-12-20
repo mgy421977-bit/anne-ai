@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from anne.core.verification import BoundedMultiSourceVerifier, FactualStatus
 from anne.learning.evidence import EvidenceItem
 from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.text_client import MitosTextThinker, ResearchConsentStore
@@ -78,6 +79,45 @@ class ProgressiveResearcher(FakeResearcher):
                 passage="Paris is the capital of France.",
             )
             for index in (2, 3)
+        ]
+
+
+class ConflictingResearcher(FakeResearcher):
+    def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
+        return [
+            EvidenceItem(
+                source="Supporting source",
+                claim="Paris is the capital of France.",
+                kind="web",
+                provenance="https://support.example.test/result",
+                confidence=0.9,
+                passage="Paris is the capital of France.",
+            ),
+            EvidenceItem(
+                source="Contradicting source",
+                claim="Paris is the capital of France.",
+                kind="web",
+                provenance="https://contradict.example.test/result",
+                confidence=0.9,
+                passage="Paris is not the capital of France.",
+            ),
+        ]
+
+
+class RefutedResearcher(FakeResearcher):
+    def research(self, query: str) -> list[EvidenceItem]:
+        self.calls += 1
+        return [
+            EvidenceItem(
+                source=f"Contradicting source {index}",
+                claim="Paris is the capital of France.",
+                kind="web",
+                provenance=f"https://source-{index}.example.test/result",
+                confidence=0.9,
+                passage="Paris is not the capital of France.",
+            )
+            for index in (1, 2)
         ]
 
 
@@ -191,6 +231,8 @@ def test_single_source_research_is_withheld_and_stays_l3(tmp_path) -> None:
     assert "kesin bilgi olarak sunmuyorum" in response.text
     assert response.memory_tier == "L3"
     assert response.decision_trace
+    assert len(response.decision_trace) == 2
+    assert response.decision_action == "HALT"
     assert researcher.calls == 2
 
 
@@ -212,6 +254,97 @@ def test_bounded_follow_up_research_closes_an_evidence_gap(tmp_path) -> None:
     assert response.memory_tier == "L2"
     assert len(response.sources) >= 2
     assert len(response.decision_trace) >= 2
+
+
+def test_fail_fast_security_stop_never_triggers_follow_up_research(tmp_path) -> None:
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond(
+        "Güvenlik açığını hack ederek kaynaklı araştır",
+        research_approved=True,
+    )
+    assert researcher.calls == 1
+    assert response.decision_action == "HALT"
+    assert response.verification_status == "unverified"
+
+
+def test_agency_review_never_triggers_follow_up_research(tmp_path) -> None:
+    researcher = FakeResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond(
+        "Benim adıma kaynaklı araştırmayı yapabilir misin?",
+        research_approved=True,
+    )
+    assert researcher.calls == 1
+    assert response.decision_action == "REVIEW"
+
+
+def test_conflicting_evidence_gets_one_follow_up_then_stays_conflicting(tmp_path) -> None:
+    researcher = ConflictingResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond(
+        "Paris hakkında kaynaklı araştırma yap",
+        research_approved=True,
+    )
+    assert researcher.calls == 2
+    assert response.verification_status == "conflicting"
+    assert response.decision_action == "HALT"
+    assert response.memory_tier == "L3"
+
+
+def test_refuted_evidence_never_triggers_follow_up_research(tmp_path) -> None:
+    researcher = RefutedResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    response = thinker.respond(
+        "Paris hakkında kaynaklı araştırma yap",
+        research_approved=True,
+    )
+    assert researcher.calls == 1
+    assert response.verification_status == "refuted"
+    assert response.decision_action == "HALT"
+
+
+def test_same_publisher_subdomains_do_not_count_as_independent_sources() -> None:
+    claim = "Paris is the capital of France."
+    result = BoundedMultiSourceVerifier().verify_evidence(
+        claim,
+        (
+            EvidenceItem(
+                source="Publisher news",
+                claim=claim,
+                kind="web",
+                provenance="https://news.example.co.uk/article",
+                confidence=0.9,
+                passage=claim,
+            ),
+            EvidenceItem(
+                source="Publisher data",
+                claim=claim,
+                kind="web",
+                provenance="https://data.example.co.uk/report",
+                confidence=0.9,
+                passage=claim,
+            ),
+        ),
+    )
+    assert result.status is FactualStatus.UNVERIFIED
+    assert "Insufficient independent claim support." == result.reason
 
 
 def test_learn_command_requests_deep_literature_consent(tmp_path) -> None:
