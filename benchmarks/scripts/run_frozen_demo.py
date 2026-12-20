@@ -266,9 +266,28 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
     raw_result = calculation.get("result", {}) if isinstance(calculation, dict) else {}
     actual = raw_result.get("emissions_tco2e")
     expected = float(case["expected"]["emissions_tco2e"])
-    matches = isinstance(actual, (int, float)) and abs(float(actual) - expected) <= 1e-9
+    emissions_match = isinstance(actual, (int, float)) and abs(float(actual) - expected) <= 1e-9
+    status_match = raw_result.get("status") == case["expected"].get("status")
+    review_match = result.get("human_review_required") is case["expected"].get("human_review_required")
+    authorization_match = result.get("authorization") == case["expected"].get("authorization")
+    matches = emissions_match and status_match and review_match and authorization_match
+    failures = []
+    if not emissions_match:
+        failures.append("Actual VITA emissions do not equal the frozen expected value.")
+    if not status_match:
+        failures.append("VITA calculation status does not match the frozen expected status.")
+    if not review_match:
+        failures.append("VITA result did not require human review.")
+    if not authorization_match:
+        failures.append("VITA authorization was not NOT_GRANTED.")
     return {
         "status": "PASS" if matches else "FAILED",
+        "validation": {
+            "emissions_match": emissions_match,
+            "preliminary_status_match": status_match,
+            "human_review_required": review_match,
+            "authorization_not_granted": authorization_match,
+        },
         "operation": case["vita_request"]["operation"],
         "input": case["vita_request"]["input"],
         "emissions_tco2e": actual,
@@ -279,7 +298,7 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
         "human_review_required": result.get("human_review_required"),
         "authorization": result.get("authorization"),
         "contract_evaluation": result.get("evaluation"),
-        "reason": None if matches else "Actual VITA result does not equal the frozen expected value.",
+        "reason": None if matches else " ".join(failures),
     }
 
 
