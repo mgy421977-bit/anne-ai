@@ -168,6 +168,16 @@ class MitosTextThinker:
         context = state.context_map
         output = decision.output
         fail_fast = decision.fail_fast
+        blocked_safety_states = {
+            "deny",
+            "denied",
+            "block",
+            "blocked",
+            "reject",
+            "rejected",
+        }
+        safety_gate = str(context.get("safety_gate", "")).casefold()
+        safety_decision = str(output.get("safety_decision", "")).casefold()
 
         return (
             decision.status == "ABORTED"
@@ -181,11 +191,15 @@ class MitosTextThinker:
             and context.get("evidence_gate") == "blocked"
             and context.get("evidence_gate_reason") == expected_reason
             and context.get("agency_gate") not in {"DENY", "REVIEW"}
+            and context.get("safety_allowed") is not False
+            and safety_gate not in blocked_safety_states
             and output.get("verdict") == "ABSTAIN"
             and output.get("action") == "HALT"
             and output.get("reason") == expected_reason
             and output.get("evidence_status") == evidence_status
             and output.get("agency_decision") not in {"DENY", "REVIEW"}
+            and output.get("safety_allowed") is not False
+            and safety_decision not in blocked_safety_states
             and output.get("human_review_required") is not True
         )
 
