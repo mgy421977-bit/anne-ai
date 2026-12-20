@@ -270,7 +270,9 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
     status_match = raw_result.get("status") == case["expected"].get("status")
     review_match = result.get("human_review_required") is case["expected"].get("human_review_required")
     authorization_match = result.get("authorization") == case["expected"].get("authorization")
-    matches = emissions_match and status_match and review_match and authorization_match
+    expected_commit = case["expected"].get("vita_commit")
+    commit_match = source.get("git_commit") == expected_commit
+    matches = emissions_match and status_match and review_match and authorization_match and commit_match
     failures = []
     if not emissions_match:
         failures.append("Actual VITA emissions do not equal the frozen expected value.")
@@ -280,6 +282,8 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
         failures.append("VITA result did not require human review.")
     if not authorization_match:
         failures.append("VITA authorization was not NOT_GRANTED.")
+    if not commit_match:
+        failures.append(f"VITA commit mismatch: expected {expected_commit}, got {source.get('git_commit')}.")
     return {
         "status": "PASS" if matches else "FAILED",
         "validation": {
@@ -287,6 +291,7 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
             "preliminary_status_match": status_match,
             "human_review_required": review_match,
             "authorization_not_granted": authorization_match,
+            "pinned_commit_match": commit_match,
         },
         "operation": case["vita_request"]["operation"],
         "input": case["vita_request"]["input"],
@@ -295,6 +300,9 @@ def _run_vita_case(case: dict[str, Any], vita_path: str | None) -> dict[str, Any
         "factor_tco2e_per_unit": raw_result.get("factor_tco2e_per_unit"),
         "factor_source": raw_result.get("factor_source"),
         "vita_commit": source.get("git_commit"),
+        "input_sha256": calculation.get("input_hash"),
+        "output_sha256": calculation.get("result_hash"),
+        "calculation_id": calculation.get("calculation_id"),
         "human_review_required": result.get("human_review_required"),
         "authorization": result.get("authorization"),
         "contract_evaluation": result.get("evaluation"),
@@ -445,6 +453,15 @@ def run_suite(
             row["repeat_hashes_equal"] = repeat_hashes_equal
     vita_rows = [row["vita"] for run in all_runs for row in run["cases"] if row["scenario_id"] == "06"]
     vita_commit = next((row.get("vita_commit") for row in vita_rows if row.get("vita_commit")), None)
+    vita_hash_pairs = [
+        (row.get("input_sha256"), row.get("output_sha256"))
+        for row in vita_rows
+        if row.get("status") == "PASS"
+    ]
+    vita_repeatability = (
+        len(vita_hash_pairs) == repeats
+        and len(set(vita_hash_pairs)) == 1
+    )
     return {
         "suite_id": suite["id"],
         "fixture_sha256": fixture_sha,
@@ -456,6 +473,13 @@ def run_suite(
         "metrics": calculate_metrics(first_rows, repeats),
         "vita_commit": vita_commit,
         "vita_status": vita_rows[0]["status"] if vita_rows else "SKIPPED",
+        "vita_repeatability": {
+            "n": len(vita_hash_pairs) if vita_repeatability else 0,
+            "N": repeats,
+            "equal": vita_repeatability,
+            "input_sha256": vita_hash_pairs[0][0] if vita_hash_pairs else None,
+            "output_sha256": vita_hash_pairs[0][1] if vita_hash_pairs else None,
+        },
         "repeat_hashes_equal": repeat_hashes_equal,
     }
 
@@ -502,6 +526,9 @@ def render_report(payload: dict[str, Any]) -> str:
             f"factor: {vita.get('factor_tco2e_per_unit')} tCO2e/kWh."
         )
         lines.append("- Human review required: true; authorization: NOT_GRANTED.")
+        lines.append(f"- Pinned VITA commit: `{vita.get('vita_commit')}`.")
+        lines.append(f"- Input SHA-256: `{vita.get('input_sha256')}`; result SHA-256: `{vita.get('output_sha256')}`.")
+        lines.append(f"- Three-run input/output hash repeatability: **{payload.get('vita_repeatability', {}).get('equal')}**.")
     else:
         lines.append(f"- **FAILED:** {vita.get('reason')}")
     lines.extend([
@@ -531,6 +558,7 @@ def write_outputs(payload: dict[str, Any], out_dir: Path) -> Path:
         "anne_commit": _git_commit(),
         "python_version": platform.python_version(),
         "vita_commit": payload.get("vita_commit"),
+        "vita_repeatability": payload.get("vita_repeatability"),
         "provider": payload["provider"],
         "model_id": payload["model_id"],
         "temperature": payload["temperature"],
