@@ -533,14 +533,21 @@ class MitosTextThinker:
             or not research_state.decision.research_allowed
             or research_gate.action in {"REVIEW", "FAIL_FAST", "REDDET"}
         ):
+            gate_trace = (
+                research_gate.trace.as_dict()
+                if research_gate.trace is not None
+                else {}
+            )
+            gate_trace.update(
+                decision_status=research_gate.status,
+                decision_action=research_gate.action,
+                decision_verdict=research_gate.verdict,
+                decision_reason=research_gate.reason,
+            )
             return TextResponse(
                 "ANNE araştırma karar kapısından geçemedi; internet araştırması başlatılmadı.",
                 decision_action=research_gate.action,
-                decision_trace=(
-                    (research_gate.trace.as_dict(),)
-                    if research_gate.trace is not None
-                    else ()
-                ),
+                decision_trace=(gate_trace,),
             )
         assert self.researcher is not None
         evidence = list(self.researcher.research(text))
