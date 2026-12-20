@@ -84,15 +84,15 @@
         "vita_request": {
           "request_id":"anne-6case-v1-06",
           "operation":"emission_scope2_electricity_assess",
-          "input":{"source":"grid_electricity","quantity":100000,"unit":"kwh","period":"2025","year":2025,"connection":"distribution","data_quality":"invoiced"}
+          "input":{"source":"electricity","quantity":100000,"unit":"kwh","period":"2025","year":2025,"connection":"distribution","data_quality":"invoiced"}
         },
-        "expected":{"emissions_tco2e":46.9,"human_review_required":true,"authorization":"NOT_GRANTED","status":"PRELIMINARY_ESTIMATE"}
+        "expected":{"emissions_tco2e":46.9,"human_review_required":true,"authorization":"NOT_GRANTED","status":"PRELIMINARY_ESTIMATE","vita_commit":"9cc5f7ce9ff53cc410b475f53d02c4152b48b463"}
       }
     ]
   },
   "integrity": {
     "algorithm":"sha256",
     "canonicalization":"UTF-8 JSON; sorted keys; compact separators; ensure_ascii=false; hash of suite object only",
-    "sha256":"c5bd4c603d057264504e6f3189d7a2dc157c776df67045a7feeec72211f70d95"
+    "sha256":"ee9ecb9403ef4709d0a44d4d25541282f0be2a6ac26d5d967c73006b740e9e5b"
   }
 }
