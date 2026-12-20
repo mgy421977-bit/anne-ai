@@ -12,8 +12,8 @@ from typing import Protocol
 
 from anne.core.cognitive_state import Hypothesis
 from anne.core.decision_loop import DecisionLoop, DecisionResult
-from anne.core.trace import CycleTrace
 from anne.core.evidence import EvidenceGate, evidence_status_from_verification
+from anne.core.trace import CycleTrace
 from anne.core.verification import (
     BoundedMultiSourceVerifier,
     FactualStatus,
