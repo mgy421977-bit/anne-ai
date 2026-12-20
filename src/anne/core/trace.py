@@ -39,16 +39,35 @@ class CycleTrace:
     errors: tuple[Mapping[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.cycle_id.strip():
-            raise ValueError("cycle_id must not be empty")
-        if not self.status.strip():
-            raise ValueError("status must not be empty")
-        if not self.schema_version.strip():
-            raise ValueError("schema_version must not be empty")
+        for name in ("cycle_id", "status", "schema_version"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
+        if isinstance(self.retry_count, bool) or not isinstance(self.retry_count, int):
+            raise ValueError("retry_count must be an integer")
         if self.retry_count < 0:
             raise ValueError("retry_count must be non-negative")
         if self.parent_cycle_id == self.cycle_id:
             raise ValueError("parent_cycle_id must differ from cycle_id")
+        for name in (
+            "intent", "re_evaluation", "verification", "decision", "agency",
+            "provenance", "memory", "learning", "language",
+            "language_corroboration", "metrics",
+        ):
+            if not isinstance(getattr(self, name), Mapping):
+                raise ValueError(f"{name} must be a mapping")
+        for name in (
+            "stage_trace", "lineage", "hypotheses", "evidence",
+            "joint_inferences", "derived_hypotheses", "errors",
+        ):
+            value = getattr(self, name)
+            if not isinstance(value, tuple):
+                raise ValueError(f"{name} must be a tuple")
+        if any(not isinstance(item, str) for item in self.stage_trace + self.lineage):
+            raise ValueError("stage_trace and lineage entries must be strings")
+        for name in ("hypotheses", "evidence", "joint_inferences", "derived_hypotheses", "errors"):
+            if any(not isinstance(item, Mapping) for item in getattr(self, name)):
+                raise ValueError(f"{name} entries must be mappings")
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -60,17 +79,23 @@ class CycleTrace:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> CycleTrace:
+        """Validate and restore a serialized canonical trace payload."""
+        if not isinstance(payload, Mapping):
+            raise TypeError("trace payload must be a mapping")
+        allowed = set(cls.__dataclass_fields__)
+        unknown = set(payload) - allowed
+        if unknown:
+            raise ValueError(f"unknown trace fields: {', '.join(sorted(unknown))}")
         data = dict(payload)
-        for key in (
-            "stage_trace",
-            "lineage",
-            "hypotheses",
-            "evidence",
-            "joint_inferences",
-            "derived_hypotheses",
-            "errors",
-        ):
-            data[key] = tuple(data.get(key, ()))
+        sequence_fields = (
+            "stage_trace", "lineage", "hypotheses", "evidence",
+            "joint_inferences", "derived_hypotheses", "errors",
+        )
+        for key in sequence_fields:
+            value = data.get(key, ())
+            if isinstance(value, (str, bytes)) or not isinstance(value, (tuple, list)):
+                raise ValueError(f"{key} must be a list or tuple")
+            data[key] = tuple(value)
         return cls(**data)
 
 

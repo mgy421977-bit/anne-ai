@@ -50,3 +50,33 @@ def test_optional_defaults_are_compatible_and_fail_closed() -> None:
     }
     assert payload["decision"]["action"] == "REVIEW"
     assert payload["decision"]["verdict"] == "UNKNOWN"
+
+
+
+def test_legacy_adapter_uses_cycle_trace_runtime_contract() -> None:
+    trace = CanonicalTrace(
+        cycle_id="legacy-cycle",
+        status="BOUNDED",
+        stage_trace=("DUY", "ANLA"),
+        evidence=({"source": "official"},),
+        re_evaluation=({"action": "RESEARCH"},),
+        provenance=({"source_id": "S1"},),
+    )
+
+    runtime = trace.to_cycle_trace()
+    payload = trace.to_dict()
+
+    assert runtime.schema_version == "1.3"
+    assert runtime.evidence[0]["source"] == "official"
+    assert runtime.re_evaluation["records"][0]["action"] == "RESEARCH"
+    assert payload["schema_version"] == "1.2"
+    assert payload["re_evaluation"] == [{"action": "RESEARCH"}]
+    assert payload["provenance"] == [{"source_id": "S1"}]
+    assert "memory" not in payload
+    assert "language" not in payload
+
+
+def test_legacy_adapter_rejects_invalid_runtime_identity() -> None:
+    trace = CanonicalTrace()
+    with pytest.raises(ValueError, match="cycle_id"):
+        trace.to_cycle_trace()

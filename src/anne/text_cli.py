@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from anne.core.cognitive_orchestrator import OrchestrationResult
 from anne.core.decision_loop import DecisionLoop
+from anne.core.trace import trace_from_runtime
 from anne.memory.fractal_memory import FractalMemoryEngine
 from anne.response_surface import ResponseComposer
 from anne.text_client import MitosTextThinker
@@ -27,16 +28,31 @@ class LocalTextThinker:
 
 
 def _trace_summary(result: OrchestrationResult) -> str:
-    """Format the concise optional trace block for one local response."""
+    """Format the legacy CLI summary from the canonical CycleTrace payload."""
     output = result.state.output if result.state is not None else {}
-    verdict = output.get("verdict", "FAIL_FAST" if not result.fail_fast.passed else "UNKNOWN")
+    context = getattr(result.state, "context_map", {}) if result.state is not None else {}
+    lineage = getattr(result, "lineage", ())
+    trace = trace_from_runtime(
+        cycle_id=lineage[-1] if lineage else "text_cli",
+        status=result.status,
+        stage_trace=result.stage_trace,
+        stop_reason=result.stop_reason,
+        retry_count=getattr(result, "retry_count", 0),
+        lineage=lineage,
+        output=output,
+        context=context,
+    )
+    payload = trace.as_dict()
+    verdict = payload["decision"].get(
+        "verdict", "FAIL_FAST" if not result.fail_fast.passed else "UNKNOWN"
+    )
     lines = [
         "[ANNE TRACE]",
-        f"STATUS: {result.status}",
+        f"STATUS: {payload['status']}",
         f"VERDICT: {verdict}",
-        f"FACTUAL_STATUS: {output.get('factual_status', 'unverified')}",
-        f"STAGE_TRACE: {' > '.join(result.stage_trace) or '-'}",
-        f"TRACE_STOP_REASON: {result.stop_reason or '-'}",
+        f"FACTUAL_STATUS: {payload['decision'].get('factual_status', 'unverified')}",
+        f"STAGE_TRACE: {' > '.join(payload['stage_trace']) or '-'}",
+        f"TRACE_STOP_REASON: {payload['stop_reason'] or '-'}",
     ]
     notice = output.get("note")
     if isinstance(notice, str) and "SFT" in notice:
