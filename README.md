@@ -30,6 +30,19 @@ ANNE is a **research system, not an AGI claim**. The repository deliberately dis
 
 ---
 
+## Current status — December 2026
+
+ANNE is in **research preview**. The current `main` branch includes the first runtime foundation for Issue #50's canonical trace work:
+
+- **Shipped in `main`:** `CanonicalTrace` schema `1.2`, immutable trace records, deterministic `to_dict()` / `to_json()` serialization, and fail-closed agency/decision defaults.
+- **In review:** Draft [PR #194](https://github.com/mgy421977-bit/anne-ai/pull/194) adds an immutable `ImprovementProposal` contract with the bounded path `RESEARCH → EVIDENCE → VERIFY → SYNTHESIZE → PATCH → TEST → REVIEW → PR`.
+- **Guardrails:** `PR` and `APPROVED` states require explicit human approval and a directive ID; `main` and `master` are rejected as improvement targets.
+- **Next engineering step:** connect these reviewable artifacts to repository-side trace integration, isolated validation orchestration, and CLI/PR review plumbing.
+
+These are implemented engineering increments, not a claim of autonomous self-improvement. Human review remains the final authority for consequential repository changes.
+
+---
+
 ## What ANNE is trying to test
 
 The central research question is:
