@@ -11,9 +11,13 @@ from pathlib import Path
 from typing import Protocol
 
 from anne.core.cognitive_state import Hypothesis
-from anne.core.decision_loop import DecisionLoop
+from anne.core.decision_loop import DecisionLoop, DecisionResult
 from anne.core.evidence import EvidenceGate, evidence_status_from_verification
-from anne.core.verification import BoundedMultiSourceVerifier, VerificationResult
+from anne.core.verification import (
+    BoundedMultiSourceVerifier,
+    FactualStatus,
+    VerificationResult,
+)
 from anne.learning.evidence import EvidenceItem, SupportStatus
 from anne.learning.hypothesis import Hypothesis as ResearchHypothesis
 from anne.learning.web_research import WebResearcher
@@ -137,6 +141,54 @@ class MitosTextThinker:
         assert self.consent_store is not None
         self.consent_store.set_allowed(False)
 
+    @staticmethod
+    def _is_retryable_evidence_gap(
+        decision: DecisionResult,
+        verification: VerificationResult,
+    ) -> bool:
+        """Allow one retry only for an explicit, fail-closed evidence-gate abstention."""
+        if verification.status not in {
+            FactualStatus.UNVERIFIED,
+            FactualStatus.CONFLICTING,
+        }:
+            return False
+
+        state = decision.state
+        if state is None:
+            return False
+
+        evidence_status = state.evidence_status
+        if (
+            evidence_status not in {"unverified", "conflicting"}
+            or verification.status.value != evidence_status
+        ):
+            return False
+
+        expected_reason = EvidenceGate.reason(evidence_status)
+        context = state.context_map
+        output = decision.output
+        fail_fast = decision.fail_fast
+
+        return (
+            decision.status == "ABORTED"
+            and decision.verdict == "ABSTAIN"
+            and decision.action == "HALT"
+            and fail_fast is not None
+            and fail_fast.get("passed") is True
+            and state.requires_evidence
+            and not state.authority_check_required
+            and not state.requires_authority_check
+            and context.get("evidence_gate") == "blocked"
+            and context.get("evidence_gate_reason") == expected_reason
+            and context.get("agency_gate") not in {"DENY", "REVIEW"}
+            and output.get("verdict") == "ABSTAIN"
+            and output.get("action") == "HALT"
+            and output.get("reason") == expected_reason
+            and output.get("evidence_status") == evidence_status
+            and output.get("agency_decision") not in {"DENY", "REVIEW"}
+            and output.get("human_review_required") is not True
+        )
+
     def _evaluate_research(
         self,
         question: str,
@@ -243,23 +295,11 @@ class MitosTextThinker:
                             verified_items.append(candidate)
                     break
 
-                reason = str(decision.reason).casefold()
-                retryable_status = verification.status.value in {
-                    "UNVERIFIED",
-                    "CONFLICTING",
-                }
-                hard_stop = any(
-                    marker in reason
-                    for marker in ("fail-fast", "authority", "agency", "unsafe", "safety")
-                )
                 if (
                     not allow_follow_up_research
                     or follow_up_used
                     or research_round != 0
-                    or not retryable_status
-                    or hard_stop
-                    or decision.verdict in {"FAIL_FAST", "ABSTAIN", "REVIEW"}
-                    or decision.action in {"HALT", "ABSTAIN", "REVIEW"}
+                    or not self._is_retryable_evidence_gap(decision, verification)
                 ):
                     break
 
@@ -282,16 +322,16 @@ class MitosTextThinker:
                 break
 
         statuses = {
-            str(record.get("status", "UNVERIFIED"))
+            str(record.get("status", FactualStatus.UNVERIFIED.value)).casefold()
             for record in verification_records
         }
         verification_status = (
             "verified"
             if verified_items
             else "conflicting"
-            if "CONFLICTING" in statuses
+            if FactualStatus.CONFLICTING.value in statuses
             else "refuted"
-            if "REFUTED" in statuses
+            if FactualStatus.REFUTED.value in statuses
             else "unverified"
         )
         decision_action = (
