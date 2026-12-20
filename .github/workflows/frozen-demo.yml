@@ -1,0 +1,43 @@
+name: Frozen Demo CI
+
+on:
+  push:
+    branches: ["demo/**"]
+  pull_request:
+    branches: ["fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  frozen-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Run complete test suite
+        run: pytest -q
+      - name: Ruff
+        run: ruff check src
+      - name: Mypy
+        run: mypy src
+      - name: Compile source and tests
+        run: python -m compileall -q src tests
+      - name: Run ANLA ablation
+        run: python benchmarks/scripts/run_anla_ablation.py
+      - name: Run frozen six-case replay
+        run: python benchmarks/scripts/run_frozen_demo.py --suite anne-6case-v1 --repeats 3 --provider replay --out-dir runs/ci
+      - name: Upload frozen demo report and traces
+        uses: actions/upload-artifact@v4
+        with:
+          name: anne-frozen-6case-v1
+          path: runs/ci/**
+          if-no-files-found: error
