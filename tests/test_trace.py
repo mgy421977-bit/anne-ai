@@ -223,3 +223,60 @@ def test_cycle_trace_preserves_historical_memory_boundary() -> None:
     assert restored.memory["status"] == "historical_context_only"
     assert restored.memory["used_for_authority"] is False
     assert restored.memory["used_for_fact_verification"] is False
+
+
+
+def test_cycle_trace_from_dict_accepts_json_lists_and_round_trips() -> None:
+    trace = CycleTrace(
+        cycle_id="or_schema",
+        status="BOUNDED",
+        stage_trace=("DUY", "ANLA"),
+        evidence=({"source": "official", "status": "observed"},),
+    )
+    payload = trace.as_dict()
+    payload["stage_trace"] = list(payload["stage_trace"])
+    payload["evidence"] = list(payload["evidence"])
+
+    restored = CycleTrace.from_dict(payload)
+
+    assert restored == trace
+    assert restored.to_json() == trace.to_json()
+
+
+def test_cycle_trace_rejects_unknown_schema_fields() -> None:
+    payload = CycleTrace(cycle_id="or_unknown", status="BOUNDED").as_dict()
+    payload["unregistered_field"] = "must not silently pass"
+
+    try:
+        CycleTrace.from_dict(payload)
+    except ValueError as exc:
+        assert "unknown trace fields" in str(exc)
+    else:
+        raise AssertionError("unknown schema fields must be rejected")
+
+
+def test_cycle_trace_rejects_invalid_sequence_and_mapping_types() -> None:
+    payload = CycleTrace(cycle_id="or_invalid", status="BOUNDED").as_dict()
+    payload["stage_trace"] = "DUY"
+    try:
+        CycleTrace.from_dict(payload)
+    except ValueError as exc:
+        assert "stage_trace" in str(exc)
+    else:
+        raise AssertionError("string stage_trace must be rejected")
+
+    try:
+        CycleTrace(cycle_id="or_invalid", status="BOUNDED", intent=[])
+    except ValueError as exc:
+        assert "intent" in str(exc)
+    else:
+        raise AssertionError("non-mapping intent must be rejected")
+
+
+def test_cycle_trace_rejects_boolean_retry_count() -> None:
+    try:
+        CycleTrace(cycle_id="or_bool", status="BOUNDED", retry_count=True)
+    except ValueError as exc:
+        assert "retry_count" in str(exc)
+    else:
+        raise AssertionError("boolean retry_count must be rejected")
