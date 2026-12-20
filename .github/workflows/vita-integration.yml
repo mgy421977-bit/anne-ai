@@ -1,0 +1,41 @@
+name: ANNE VITA Contract Integration
+
+on:
+  push:
+    branches: ["integration/vita-contract-v1"]
+  pull_request:
+    branches: ["memory/p1-fhm-evidence-accumulation-v2"]
+
+permissions:
+  contents: read
+
+jobs:
+  cross-repository-integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out ANNE
+        uses: actions/checkout@v4
+      - name: Check out pinned VITA Engine
+        uses: actions/checkout@v4
+        with:
+          repository: mgy421977-bit/VITA-Engine
+          ref: 9cc5f7ce9ff53cc410b475f53d02c4152b48b463
+          path: VITA-Engine
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install VITA dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r VITA-Engine/requirements.txt
+      - name: Install ANNE test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run real ANNE-VITA integration
+        env:
+          VITA_ENGINE_PATH: ${{ github.workspace }}/VITA-Engine
+        run: python -m pytest -q tests/integration/test_anne_vita_runtime.py
