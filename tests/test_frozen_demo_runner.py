@@ -148,3 +148,52 @@ def test_report_and_artifacts_include_manifest_sft_and_metric_denominators(tmp_p
     assert "same adapter instance" in manifest["raw_vs_anne_answer_adapter"]
     metrics = __import__("json").loads((target / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["FA"]["n"] == 0 and metrics["FA"]["N"] == 6
+
+
+@pytest.mark.parametrize(
+    ("human_review_required", "authorization", "expected_status"),
+    [
+        (True, "NOT_GRANTED", "PASS"),
+        (False, "NOT_GRANTED", "FAILED"),
+        (True, "GRANTED", "FAILED"),
+    ],
+)
+def test_vita_result_requires_preliminary_status_review_and_no_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+    human_review_required: bool,
+    authorization: str,
+    expected_status: str,
+) -> None:
+    from anne.tools import vita_engine
+
+    class StubVitaEngineTool:
+        def __init__(self, engine_path: str) -> None:
+            self.engine_path = engine_path
+
+        def execute(self, request: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "contract": {
+                    "source": {"git_commit": "a" * 40},
+                    "calculation": {
+                        "result": {
+                            "status": "PRELIMINARY_ESTIMATE",
+                            "emissions_tco2e": 46.9,
+                            "factor_tco2e_per_unit": 0.000469,
+                            "factor_source": "fixture-source",
+                        }
+                    },
+                },
+                "evaluation": {"status": "REVIEW_REQUIRED"},
+                "human_review_required": human_review_required,
+                "authorization": authorization,
+            }
+
+    monkeypatch.setattr(vita_engine, "VitaEngineTool", StubVitaEngineTool)
+    fixture, _ = runner.load_fixture()
+    case = fixture["suite"]["cases"][-1]
+    result = runner._run_vita_case(case, "trusted-vita-checkout")
+    assert result["status"] == expected_status
+    assert result["validation"]["emissions_match"] is True
+    assert result["validation"]["preliminary_status_match"] is True
+    assert result["validation"]["human_review_required"] is human_review_required
+    assert result["validation"]["authorization_not_granted"] is (authorization == "NOT_GRANTED")
