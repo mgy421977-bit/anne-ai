@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# Keep the frozen runner importable from the repository-root test environment.
+
 import importlib.util
 import urllib.request
 from pathlib import Path
