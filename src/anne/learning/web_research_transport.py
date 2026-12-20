@@ -148,7 +148,9 @@ class WebResearchTransport:
         timeout_seconds: float = 8.0,
         max_response_bytes: int = 2 * 1024 * 1024,
         max_redirects: int = 3,
+        max_url_chars: int = 8192,
     ) -> None:
+        self._uses_default_fetcher = fetcher is None
         self.fetcher = fetcher or self._default_fetcher
         self.cache_policy = cache_policy or CachePolicy()
         self.retry_policy = retry_policy or RetryPolicy()
@@ -159,10 +161,13 @@ class WebResearchTransport:
             raise ValueError("max_response_bytes must be positive")
         if max_redirects < 0:
             raise ValueError("max_redirects must be non-negative")
+        if max_url_chars < 1:
+            raise ValueError("max_url_chars must be positive")
         self.sleeper = sleeper or time.sleep
         self.timeout_seconds = timeout_seconds
         self.max_response_bytes = max_response_bytes
         self.max_redirects = max_redirects
+        self.max_url_chars = max_url_chars
         self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
 
     @staticmethod
@@ -275,10 +280,12 @@ class WebResearchTransport:
 
         return PinnedHTTPConnection(host, address, port, timeout_seconds)
 
-    def _default_fetcher(self, url: str) -> str:
+    def _default_fetcher(self, url: str, *, deadline: float | None = None) -> str:
         """Fetch public HTTP(S) content with DNS pinning and strict byte limits."""
+        if len(url) > self.max_url_chars:
+            raise ValueError("web research URL exceeds configured character limit")
         current_url = url
-        deadline = time.monotonic() + self.timeout_seconds
+        deadline = deadline if deadline is not None else time.monotonic() + self.timeout_seconds
         for redirect_count in range(self.max_redirects + 1):
             scheme, host, port, target = self._validated_url(current_url)
             addresses = self._resolve_public_addresses(host, port)
@@ -404,6 +411,8 @@ class WebResearchTransport:
         """Fetch a URL with bounded cache reuse and retry behavior."""
         if not url.strip():
             raise ValueError("url must not be empty")
+        if len(url) > self.max_url_chars:
+            raise ValueError("web research URL exceeds configured character limit")
 
         now = self.clock()
         entry = self._cache.get(url)
@@ -418,9 +427,17 @@ class WebResearchTransport:
             )
 
         last_error: Exception | None = None
+        deadline = time.monotonic() + self.timeout_seconds
         for attempt in range(1, self.retry_policy.max_attempts + 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("web research total timeout exceeded") from last_error
             try:
-                content = self.fetcher(url)
+                content = (
+                    self._default_fetcher(url, deadline=deadline)
+                    if self._uses_default_fetcher
+                    else self.fetcher(url)
+                )
                 retrieved_at = self.clock()
                 self._store(url, content, retrieved_at)
                 return TransportResult(
@@ -435,7 +452,10 @@ class WebResearchTransport:
                     self.retry_policy.disposition(attempt) is RetryDisposition.STOP
                 ):
                     raise
-                self.sleeper(self.retry_policy.delay_for_retry(attempt))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("web research total timeout exceeded") from exc
+                self.sleeper(min(self.retry_policy.delay_for_retry(attempt), remaining))
 
         assert last_error is not None
         raise last_error
