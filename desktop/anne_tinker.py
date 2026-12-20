@@ -30,6 +30,7 @@ class AnneTinker(tk.Tk):
         self.geometry("1120x800")
         self.minsize(900, 650)
         self.result_queue: queue.Queue[tuple[str, object]] = queue.Queue()
+        self.allow_memory_writes = tk.BooleanVar(value=False)
         self._build_ui()
         self.after(100, self._poll_results)
         self._load_env_defaults()
@@ -70,8 +71,14 @@ class AnneTinker(tk.Tk):
         self.mode = ttk.Label(config, text="Native Tool Agent + GitHub Memory")
         self.mode.grid(row=2, column=3, sticky="w", padx=8, pady=6)
 
+        ttk.Checkbutton(
+            config,
+            text="Allow GitHub memory writes (ask every time)",
+            variable=self.allow_memory_writes,
+        ).grid(row=3, column=0, columnspan=2, sticky="w", padx=8, pady=6)
+
         self.status = ttk.Label(config, text="Ready", anchor="w")
-        self.status.grid(row=3, column=0, columnspan=4, sticky="ew", padx=8, pady=(2, 8))
+        self.status.grid(row=4, column=0, columnspan=4, sticky="ew", padx=8, pady=(2, 8))
 
         chat_frame = ttk.LabelFrame(root, text="ANNE")
         chat_frame.pack(fill="both", expand=True, pady=(0, 10))
@@ -140,22 +147,50 @@ class AnneTinker(tk.Tk):
         if not github_token:
             messagebox.showwarning("Missing token", "Enter a GitHub token with Contents read/write permission.")
             return
+        allow_write = self.allow_memory_writes.get()
+        if allow_write and not messagebox.askyesno(
+            "Confirm GitHub memory write",
+            "Allow ANNE to write this interaction to the anne-memory branch?",
+        ):
+            return
         self._clear_input()
         self._append("YOU", user_input)
         self.status.configure(text="ANNE is thinking and can use tools…")
         threading.Thread(
             target=self._worker,
-            args=(user_input, api_key, github_token, repository, model, self.provider.get()),
+            args=(
+                user_input,
+                api_key,
+                github_token,
+                repository,
+                model,
+                self.provider.get(),
+                allow_write,
+            ),
             daemon=True,
         ).start()
 
-    def _worker(self, user_input: str, api_key: str, github_token: str, repository: str, model: str, provider_name: str) -> None:
+    def _worker(
+        self,
+        user_input: str,
+        api_key: str,
+        github_token: str,
+        repository: str,
+        model: str,
+        provider_name: str,
+        allow_write: bool,
+    ) -> None:
         try:
             if provider_name == "Gemini":
                 provider = GeminiProvider(api_key=api_key, model=model)
             else:
                 provider = OpenRouterProvider(api_key=api_key, model=model)
-            memory = GitHubMemory(token=github_token, repository=repository)
+            memory = GitHubMemory(
+                token=github_token,
+                repository=repository,
+                read_only=not allow_write,
+                write_confirmation=lambda: allow_write,
+            )
             agent = AnneAgent(provider, memory, workspace=ROOT)
             result = agent.run(user_input)
             self.result_queue.put(("ok", result))

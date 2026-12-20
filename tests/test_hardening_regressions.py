@@ -127,10 +127,47 @@ def test_github_memory_redacts_before_outbound_write(monkeypatch):
         yield io.BytesIO(b'{"content":{"path":"memory/test.json"}}')
 
     monkeypatch.setattr("urllib.request.urlopen", fake_open)
-    memory = GitHubMemory(token="synthetic-transport-token", repository="test/test")
+    memory = GitHubMemory(
+        token="synthetic-transport-token",
+        repository="test/test",
+        write_confirmation=lambda: True,
+    )
     memory.save(SYNTHETIC_SECRET, SYNTHETIC_SECRET, SYNTHETIC_SECRET)
     assert SYNTHETIC_SECRET not in json.dumps(captured)
     assert captured[0]["user_input"] == "[REDACTED]"
+
+
+@pytest.mark.parametrize("branch", ["main", "master", " MAIN "])
+def test_github_memory_rejects_protected_write_branches(branch):
+    with pytest.raises(ValueError, match="cannot write directly"):
+        GitHubMemory(
+            token="synthetic-transport-token",
+            repository="test/test",
+            branch=branch,
+        )
+
+
+def test_github_memory_read_only_does_not_call_network(monkeypatch):
+    calls = []
+
+    def fail_if_called(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("read-only memory attempted a network write")
+
+    monkeypatch.setattr("urllib.request.urlopen", fail_if_called)
+    memory = GitHubMemory(
+        token="synthetic-transport-token",
+        repository="test/test",
+        read_only=True,
+    )
+    assert memory.save("question", "answer", "lesson") == ""
+    assert calls == []
+
+
+def test_github_memory_requires_explicit_write_approval():
+    memory = GitHubMemory(token="synthetic-transport-token", repository="test/test")
+    with pytest.raises(PermissionError, match="explicit user approval"):
+        memory.save("question", "answer", "lesson")
 
 
 def test_cloud_sdk_is_only_required_when_constructing_gemini(monkeypatch):

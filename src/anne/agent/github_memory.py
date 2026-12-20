@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,14 +19,26 @@ from anne.safety.policy import redact_sensitive
 class GitHubMemory:
     """Small GitHub Contents API client used as ANNE's persistent memory store."""
 
-    def __init__(self, token: str, repository: str, branch: str = "main") -> None:
+    def __init__(
+        self,
+        token: str,
+        repository: str,
+        branch: str = "anne-memory",
+        *,
+        read_only: bool = False,
+        write_confirmation: Callable[[], bool] | None = None,
+    ) -> None:
         if not token:
             raise ValueError("GitHub token is required")
         if "/" not in repository:
             raise ValueError("Repository must be in owner/name form")
+        if branch.strip().lower() in {"main", "master"}:
+            raise ValueError("GitHub memory cannot write directly to main or master")
         self.token = token
         self.repository = repository
         self.branch = branch
+        self.read_only = read_only
+        self.write_confirmation = write_confirmation
         self.base_url = f"https://api.github.com/repos/{repository}"
 
     def _request(self, path: str) -> Any:
@@ -98,6 +111,10 @@ class GitHubMemory:
         confidence: float = 0.5,
     ) -> str:
         """Persist one interaction as a new file; never mutate old memory."""
+        if self.read_only:
+            return ""
+        if self.write_confirmation is None or not self.write_confirmation():
+            raise PermissionError("GitHub memory write requires explicit user approval")
         timestamp = datetime.now(UTC)
         stamp = timestamp.strftime("%Y%m%dT%H%M%S%fZ")
         path = f"memory/{stamp}.json"
