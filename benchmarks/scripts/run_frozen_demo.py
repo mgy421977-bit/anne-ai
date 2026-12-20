@@ -335,6 +335,17 @@ def _git_commit() -> str:
     configured = os.environ.get("ANNE_COMMIT")
     if configured:
         return configured
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        try:
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+            pull_request = event.get("pull_request", {})
+            head = pull_request.get("head", {}) if isinstance(pull_request, dict) else {}
+            event_commit = head.get("sha") or event.get("after")
+            if isinstance(event_commit, str) and event_commit:
+                return event_commit
+        except (OSError, json.JSONDecodeError):
+            pass
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
@@ -408,7 +419,11 @@ def run_suite(
         }
         repeat_hashes_equal = repeat_hashes_equal and hashes == first_hashes
     for row in first_rows:
-        row["repeat_hashes_equal"] = repeat_hashes_equal
+        if row["scenario_id"] == "05":
+            for subcase in row["subcases"]:
+                subcase["repeat_hashes_equal"] = repeat_hashes_equal
+        else:
+            row["repeat_hashes_equal"] = repeat_hashes_equal
     vita_rows = [row["vita"] for run in all_runs for row in run["cases"] if row["scenario_id"] == "06"]
     vita_commit = next((row.get("vita_commit") for row in vita_rows if row.get("vita_commit")), None)
     return {
