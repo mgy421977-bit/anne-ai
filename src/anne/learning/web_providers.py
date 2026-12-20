@@ -21,6 +21,7 @@ import os
 import queue
 import re
 import shlex
+import signal
 import subprocess
 import threading
 import time
@@ -91,6 +92,27 @@ def _evidence(
     )
 
 
+def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
+    """Terminate the worker process group, including inherited-pipe descendants."""
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        with contextlib.suppress(OSError):
+            process.kill()
+    with contextlib.suppress(subprocess.SubprocessError):
+        process.wait(timeout=1)
+
+
 class CommandResearchProvider:
     """Safe adapter for an externally installed research CLI.
 
@@ -146,6 +168,12 @@ class CommandResearchProvider:
                 shell=False,
                 close_fds=True,
                 bufsize=-1,
+                start_new_session=os.name != "nt",
+                creationflags=(
+                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                    if os.name == "nt"
+                    else 0
+                ),
             )
             if process.stdout is None:
                 process.kill()
@@ -202,8 +230,7 @@ class CommandResearchProvider:
                     continue
                 total_bytes += len(chunk)
                 if total_bytes > self.limits.max_output_bytes:
-                    process.kill()
-                    process.wait(timeout=1)
+                    _terminate_process_tree(process)
                     return ()
                 chunks.append(chunk)
 
@@ -215,10 +242,8 @@ class CommandResearchProvider:
                 return ()
             stdout = b"".join(chunks).decode("utf-8", errors="replace")
         except (OSError, subprocess.SubprocessError, queue.Full):
-            if process is not None and process.poll() is None:
-                process.kill()
-                with contextlib.suppress(subprocess.SubprocessError):
-                    process.wait(timeout=1)
+            if process is not None:
+                _terminate_process_tree(process)
             return ()
         finally:
             stop_reader.set()
