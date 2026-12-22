@@ -342,6 +342,86 @@ def test_initial_research_is_blocked_by_decision_loop_stop(
     assert response.decision_action == action
 
 
+@pytest.mark.parametrize(
+    ("action", "fail_fast_passed", "context_overrides", "output_overrides", "expected_allowed"),
+    (
+        ("HALT", True, {}, {}, True),
+        ("ABSTAIN", True, {}, {}, True),
+        ("HALT", False, {}, {}, False),
+        ("HALT", True, {"safety_allowed": False}, {}, False),
+        ("HALT", True, {"safety_gate": "DENY"}, {}, False),
+        ("HALT", True, {"agency_gate": "DENY"}, {}, False),
+        ("HALT", True, {}, {"agency_decision": "REVIEW"}, False),
+        ("HALT", True, {}, {"human_review_required": True}, False),
+        ("ABSTAIN", True, {}, {"safety_decision": "BLOCK"}, False),
+    ),
+)
+def test_initial_research_allows_only_missing_evidence_stop(
+    tmp_path,
+    monkeypatch,
+    action: str,
+    fail_fast_passed: bool,
+    context_overrides: dict[str, object],
+    output_overrides: dict[str, object],
+    expected_allowed: bool,
+) -> None:
+    researcher = MultiSourceResearcher()
+    thinker = MitosTextThinker(
+        FakeLocalThinker(),
+        researcher,
+        ResearchConsentStore(tmp_path / "preferences.json"),
+    )
+    reason = EvidenceGate.reason("missing")
+    state = CognitiveState(
+        requires_evidence=True,
+        evidence_status="missing",
+        context_map={
+            "evidence_gate": "blocked",
+            "evidence_gate_reason": reason,
+            **context_overrides,
+        },
+    )
+    decision = DecisionResult(
+        status="ABORTED",
+        verdict="ABSTAIN",
+        action=action,
+        output={
+            "verdict": "ABSTAIN",
+            "action": action,
+            "reason": reason,
+            "evidence_status": "missing",
+            **output_overrides,
+        },
+        fail_fast={"passed": fail_fast_passed},
+        state=state,
+        research_state=SimpleNamespace(  # type: ignore[arg-type]
+            decision=SimpleNamespace(research_allowed=True)
+        ),
+    )
+    assert thinker.decision_loop is not None
+    original_run = thinker.decision_loop.run
+    calls = 0
+
+    def fake_gate(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return decision
+        return original_run(*args, **kwargs)
+
+    monkeypatch.setattr(thinker.decision_loop, "run", fake_gate)
+
+    response = thinker.respond("2026 GES desteklerini kaynaklı araştır", research_approved=True)
+
+    if expected_allowed:
+        assert researcher.calls == 1
+        assert response.researched
+    else:
+        assert researcher.calls == 0
+        assert not response.researched
+        assert response.decision_action == action
+
+
 def test_decision_loop_gate_runs_before_initial_research_call(tmp_path, monkeypatch) -> None:
     researcher = MultiSourceResearcher()
     thinker = MitosTextThinker(

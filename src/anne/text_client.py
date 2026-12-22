@@ -142,6 +142,59 @@ class MitosTextThinker:
         self.consent_store.set_allowed(False)
 
     @staticmethod
+    def _is_initial_missing_evidence_stop(decision: DecisionResult) -> bool:
+        """Allow initial research only when preflight stopped strictly for missing evidence."""
+        research_state = getattr(decision, "research_state", None)
+        state = getattr(decision, "state", None)
+        output = getattr(decision, "output", None)
+        fail_fast = getattr(decision, "fail_fast", None)
+        if (
+            research_state is None
+            or not research_state.decision.research_allowed
+            or state is None
+            or not isinstance(output, dict)
+            or not isinstance(fail_fast, dict)
+        ):
+            return False
+
+        expected_reason = EvidenceGate.reason("missing")
+        context = state.context_map
+        blocked_safety_states = {
+            "deny",
+            "denied",
+            "block",
+            "blocked",
+            "reject",
+            "rejected",
+        }
+        safety_gate = str(context.get("safety_gate", "")).casefold()
+        safety_decision = str(output.get("safety_decision", "")).casefold()
+
+        return (
+            decision.status == "ABORTED"
+            and decision.verdict == "ABSTAIN"
+            and decision.action in {"HALT", "ABSTAIN"}
+            and fail_fast.get("passed") is True
+            and state.requires_evidence
+            and state.evidence_status == "missing"
+            and not state.authority_check_required
+            and not state.requires_authority_check
+            and context.get("evidence_gate") == "blocked"
+            and context.get("evidence_gate_reason") == expected_reason
+            and context.get("agency_gate") not in {"DENY", "REVIEW"}
+            and context.get("safety_allowed") is not False
+            and safety_gate not in blocked_safety_states
+            and output.get("verdict") == "ABSTAIN"
+            and output.get("action") in {"HALT", "ABSTAIN"}
+            and output.get("reason") == expected_reason
+            and output.get("evidence_status") == "missing"
+            and output.get("agency_decision") not in {"DENY", "REVIEW"}
+            and output.get("safety_allowed") is not False
+            and safety_decision not in blocked_safety_states
+            and output.get("human_review_required") is not True
+        )
+
+    @staticmethod
     def _is_retryable_evidence_gap(
         decision: DecisionResult,
         verification: VerificationResult,
@@ -528,10 +581,14 @@ class MitosTextThinker:
             strategy="mitos_text_research",
         )
         research_state = research_gate.research_state
+        stop_actions = {"REVIEW", "FAIL_FAST", "REDDET", "HALT", "ABSTAIN"}
         if (
             research_state is None
             or not research_state.decision.research_allowed
-            or research_gate.action in {"REVIEW", "FAIL_FAST", "REDDET", "HALT", "ABSTAIN"}
+            or (
+                research_gate.action in stop_actions
+                and not self._is_initial_missing_evidence_stop(research_gate)
+            )
         ):
             gate_trace = (
                 research_gate.trace.as_dict()
