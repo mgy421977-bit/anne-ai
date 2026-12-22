@@ -31,6 +31,7 @@ from anne.memory.local_memory import LocalMemory
 from anne.mythos.engine import MitosEngine
 from anne.providers.gemini import GeminiProvider
 from anne.providers.local import LocalProvider
+from anne.providers.openrouter import OpenRouterProvider
 from anne.safety.policy import ToolPolicy, redact_sensitive
 
 SYNTHETIC_SECRET = "ghp_" + "x" * 32
@@ -137,9 +138,30 @@ def test_github_memory_redacts_before_outbound_write(monkeypatch):
     assert captured[0]["user_input"] == "[REDACTED]"
 
 
-@pytest.mark.parametrize("branch", ["main", "master", " MAIN "])
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "main",
+        "master",
+        " MAIN ",
+        "refs/heads/main",
+        "refs/heads/master",
+        " REFS/HEADS/MAIN ",
+        " Refs/Heads/Master ",
+    ],
+)
 def test_github_memory_rejects_protected_write_branches(branch):
     with pytest.raises(ValueError, match="cannot write directly"):
+        GitHubMemory(
+            token="synthetic-transport-token",
+            repository="test/test",
+            branch=branch,
+        )
+
+
+@pytest.mark.parametrize("branch", ["", "   "])
+def test_github_memory_rejects_empty_branch(branch):
+    with pytest.raises(ValueError, match="branch is required"):
         GitHubMemory(
             token="synthetic-transport-token",
             repository="test/test",
@@ -162,6 +184,126 @@ def test_github_memory_read_only_does_not_call_network(monkeypatch):
     )
     assert memory.save("question", "answer", "lesson") == ""
     assert calls == []
+
+
+def test_github_memory_read_only_allows_recent_and_context_reads(monkeypatch):
+    requests = []
+    entry = {
+        "timestamp": "2026-12-22T12:00:00+00:00",
+        "user_input": "hello",
+        "learning": "kept note",
+        "response": "world",
+    }
+    encoded = base64.b64encode(json.dumps(entry).encode("utf-8")).decode("ascii")
+
+    @contextmanager
+    def fake_open(request, timeout):
+        requests.append((request.get_method(), request.full_url))
+        if request.full_url.endswith("/contents/memory?ref=anne-memory"):
+            body = [
+                {
+                    "type": "file",
+                    "name": "20261222T120000Z.json",
+                    "path": "memory/20261222T120000Z.json",
+                }
+            ]
+        else:
+            body = {"content": encoded}
+        yield io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_open)
+    memory = GitHubMemory(
+        token="synthetic-transport-token",
+        repository="test/test",
+        read_only=True,
+    )
+
+    recent = memory.recent(limit=1)
+    assert recent == [entry]
+    assert all(method == "GET" for method, _ in requests)
+    assert "ref=anne-memory" in requests[0][1]
+
+    requests.clear()
+    context = memory.context(limit=1)
+    assert "USER: hello" in context
+    assert "LEARNING: kept note" in context
+    assert "RESPONSE: world" in context
+    assert all(method == "GET" for method, _ in requests)
+
+
+def test_anne_agent_decouples_github_repo_branch_from_memory_branch(tmp_path):
+    memory = GitHubMemory(
+        token="synthetic-transport-token",
+        repository="test/test",
+        branch="anne-memory",
+        read_only=True,
+    )
+    default_agent = AnneAgent(
+        model=LocalProvider(),
+        memory=memory,
+        workspace=tmp_path,
+        decision_loop=DecisionLoop(memory=FractalMemory(":memory:")),
+    )
+    assert default_agent.memory.branch == "anne-memory"
+    assert default_agent.github_tools.branch == "main"
+
+    custom_agent = AnneAgent(
+        model=LocalProvider(),
+        memory=memory,
+        workspace=tmp_path,
+        decision_loop=DecisionLoop(memory=FractalMemory(":memory:")),
+        repo_branch="release/v1",
+    )
+    assert custom_agent.memory.branch == "anne-memory"
+    assert custom_agent.github_tools.branch == "release/v1"
+
+
+def test_anne_agent_openrouter_receives_dynamic_tool_schemas(tmp_path, monkeypatch):
+    class FakeOpenRouter(OpenRouterProvider):
+        def __init__(self) -> None:
+            self.seen_tools = None
+
+        def chat(self, messages, tools=None):
+            del messages
+            self.seen_tools = tools
+            return {"choices": [{"message": {"content": "<RESPONSE>ok</RESPONSE>"}}]}
+
+    checkout = tmp_path / "vita"
+    (checkout / "core").mkdir(parents=True)
+    (checkout / "energy" / "solar").mkdir(parents=True)
+    (checkout / "compliance").mkdir(parents=True)
+    (checkout / "core" / "anne_contract_adapter.py").write_text("", encoding="utf-8")
+    (checkout / "energy" / "solar" / "solar_engine.py").write_text("", encoding="utf-8")
+    (checkout / "compliance" / "assessment_service.py").write_text("", encoding="utf-8")
+    (checkout / "compliance" / "emission_engine.py").write_text("", encoding="utf-8")
+    (checkout / "config.json").write_text('{"version":"test"}', encoding="utf-8")
+
+    monkeypatch.delenv("VITA_ENGINE_PATH", raising=False)
+
+    model_with_vita = FakeOpenRouter()
+    agent_with_vita = AnneAgent(
+        model=model_with_vita,
+        memory=LocalMemory(":memory:"),
+        workspace=tmp_path,
+        decision_loop=DecisionLoop(memory=FractalMemory(":memory:")),
+        vita_engine_path=checkout,
+    )
+    agent_with_vita._openrouter_run("test input", "no memory")
+    assert model_with_vita.seen_tools is not None
+    tool_names = {item["function"]["name"] for item in model_with_vita.seen_tools}
+    assert "vita_engine_assess" in tool_names
+
+    model_without_vita = FakeOpenRouter()
+    agent_without_vita = AnneAgent(
+        model=model_without_vita,
+        memory=LocalMemory(":memory:"),
+        workspace=tmp_path,
+        decision_loop=DecisionLoop(memory=FractalMemory(":memory:")),
+    )
+    agent_without_vita._openrouter_run("test input", "no memory")
+    assert model_without_vita.seen_tools is not None
+    plain_names = {item["function"]["name"] for item in model_without_vita.seen_tools}
+    assert "vita_engine_assess" not in plain_names
 
 
 def test_github_memory_requires_explicit_write_approval():

@@ -276,6 +276,7 @@ omit only when no semantic extraction is useful.
         decision_loop: DecisionLoop | None = None,
         freshness_policy: FreshnessPolicy | None = None,
         vita_engine_path: str | Path | None = None,
+        repo_branch: str = "main",
     ) -> None:
         self.model = model
         self.response_verifier = response_verifier
@@ -329,7 +330,7 @@ omit only when no semantic extraction is useful.
             self.tool_schemas.append(_VITA_TOOL_SCHEMA)
         if isinstance(memory, GitHubMemory):
             self.github_tools = GitHubRepoTool(
-                memory.token, memory.repository, memory.branch
+                memory.token, memory.repository, repo_branch
             )
             self.tools.update(
                 {
@@ -757,7 +758,10 @@ omit only when no semantic extraction is useful.
         model = cast(OpenRouterProvider, self.model)
 
         for _ in range(self.MAX_TOOL_ROUNDS):
-            data = model.chat(messages, tools=self.TOOL_SCHEMAS)
+            data = model.chat(
+                messages,
+                tools=getattr(self, "tool_schemas", self.TOOL_SCHEMAS),
+            )
             choices = data.get("choices") or []
             if not choices:
                 break

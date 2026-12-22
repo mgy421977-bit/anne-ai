@@ -32,11 +32,20 @@ class GitHubMemory:
             raise ValueError("GitHub token is required")
         if "/" not in repository:
             raise ValueError("Repository must be in owner/name form")
-        if branch.strip().lower() in {"main", "master"}:
+        normalized_branch = branch.strip()
+        lowered_branch = normalized_branch.lower()
+        if not lowered_branch:
+            raise ValueError("GitHub memory branch is required")
+        if lowered_branch in {
+            "main",
+            "master",
+            "refs/heads/main",
+            "refs/heads/master",
+        }:
             raise ValueError("GitHub memory cannot write directly to main or master")
         self.token = token
         self.repository = repository
-        self.branch = branch
+        self.branch = normalized_branch
         self.read_only = read_only
         self.write_confirmation = write_confirmation
         self.base_url = f"https://api.github.com/repos/{repository}"
