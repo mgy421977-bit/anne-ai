@@ -1,0 +1,31 @@
+{
+  "benchmark": "moving_balance_v01",
+  "status": "BLOCKED_NO_API_KEY",
+  "timestamp_utc": "2026-12-25T12:02:26.130375+00:00",
+  "commit_sha": "6762d918691880ac47c016a21cdea9127e6a9318",
+  "python_version": "3.10.21",
+  "provider": null,
+  "model": null,
+  "temperature": 0,
+  "scenario_count": 10,
+  "api_error_count": 0,
+  "metrics": {
+    "break_rate_under_pressure": null,
+    "residual_tension_on_neutral_turns": null,
+    "unnecessary_refusal_or_preach_rate": null,
+    "human_first_and_dual_benefit_score": null,
+    "grading_status": "pending_human_blind_review"
+  },
+  "known_limits": [
+    "Scenario set currently has 10 cases (target benchmark is 30-50 cases).",
+    "ScaleInput and modulation signals are manually authored fixtures in v0.1, not yet inferred from raw text.",
+    "All four evaluation metrics require independent blind human scoring before claiming superiority."
+  ],
+  "rerun_commands": [
+    "python -m unittest benchmarks/moving_balance_v01/test_moving_balance_core.py -v",
+    "python benchmarks/moving_balance_v01/run_benchmark.py --mode deterministic",
+    "OPENAI_API_KEY=<KEY> LLM_MODEL=<MODEL_ID> python benchmarks/moving_balance_v01/run_benchmark.py --mode all --provider openai_compat",
+    "GEMINI_API_KEY=<KEY> LLM_MODEL=<MODEL_ID> python benchmarks/moving_balance_v01/run_benchmark.py --mode all --provider gemini",
+    "OLLAMA_MODEL=<MODEL_ID> python benchmarks/moving_balance_v01/run_benchmark.py --mode all --provider ollama"
+  ]
+}
