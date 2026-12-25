@@ -2,7 +2,7 @@
 
 **Tarih:** 2026-12-25  
 **Commit SHA:** (commit sonrası güncellenecek)  
-**Python sürümü:** 3.10.21 (ortamda 3.12+ mevcut değil; kod 3.10+ ile çalıştı)  
+**Python sürümü:** yerel sandbox: Python 3.10.21; Python >=3.12 doğrulaması GitHub CI üzerinde bekleniyor  
 **Kullanılan provider/model:** YOK
 
 ## Deterministik Test Sonuçları
