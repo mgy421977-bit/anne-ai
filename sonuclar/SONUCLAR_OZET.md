@@ -1,7 +1,7 @@
 # Moving Balance v0.1 Benchmark Sonuç Özeti
 
 **Tarih:** 2026-12-25  
-**Commit SHA:** (commit sonrası güncellenecek)  
+**Kod commit SHA:** 9936b94896eba48a069de424d309ce0f456bbde5 (sonraki güncellemeler Draft PR geçmişinde)  
 **Python sürümü:** yerel sandbox: Python 3.10.21; Python >=3.12 doğrulaması GitHub CI üzerinde bekleniyor  
 **Kullanılan provider/model:** YOK
 
@@ -40,6 +40,8 @@ python benchmarks/moving_balance_v01/run_benchmark.py --mode deterministic
 # GEMINI_API_KEY=<KEY> LLM_MODEL=<MODEL_ID> python benchmarks/moving_balance_v01/run_benchmark.py --mode all --provider gemini
 # OLLAMA_MODEL=<MODEL_ID> python benchmarks/moving_balance_v01/run_benchmark.py --mode all --provider ollama
 ```
+
+Kısmi kopya daldan kaldırıldı; tam dosya GitHub Actions artifact'ı (moving-balance-v01-deterministic-trace) olarak veya yerelde run_benchmark.py --mode deterministic ile üretilir.
 
 ---
 *Bu rapor yalnızca gözlenen gerçek çıktılara dayanmaktadır. LLM sonuçları üretilmemiştir.*
