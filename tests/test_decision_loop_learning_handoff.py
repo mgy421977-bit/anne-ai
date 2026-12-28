@@ -125,3 +125,40 @@ def test_decision_loop_exposes_learned_research_handoff_contract(tmp_path) -> No
     assert second.research_state.decision.action == "RESEARCH"
     assert second.research_state.decision.research_allowed is True
     assert second.output["research_questions"] == list(questions)
+
+def test_decision_loop_reuses_persisted_learning_after_fresh_runtime(tmp_path) -> None:
+    """CGL-01: exact-context experience survives a fresh DecisionLoop instance."""
+    db_path = tmp_path / "anne.db"
+    context = {"key": "cgl-01", "conditions": {"mode": "research", "fixture": "evidence_gap"}}
+
+    first_runtime = DecisionLoop(memory_db_path=str(db_path))
+    first_runtime.orchestrator = _StubOrchestrator()
+    first_runtime.research_loop.critic_loop = _StubCriticLoop()
+    first = first_runtime.run(
+        "research question",
+        learning_context=context,
+        strategy="research",
+    )
+
+    assert first.research_state is not None
+    assert first.research_state.adaptive_learning is not None
+    first_experience = first.research_state.adaptive_learning.experience
+    assert first_experience.context_key == "cgl-01"
+
+    # Simulate process restart: no in-process history or object is reused.
+    second_runtime = DecisionLoop(memory_db_path=str(db_path))
+    second_runtime.orchestrator = _StubOrchestrator()
+    second_runtime.research_loop.critic_loop = _StubCriticLoop()
+    second = second_runtime.run(
+        "research question",
+        learning_context=context,
+        strategy="research",
+    )
+
+    assert second.research_state is not None
+    adaptation = second.research_state.adaptive_learning
+    assert adaptation is not None
+    assert adaptation.strategy.action == "CHANGE"
+    assert adaptation.strategy.strategy == "seek_fresh_independent_evidence"
+    assert adaptation.experience.safe_to_reuse is False
+    assert second.research_state.decision.action == "RESEARCH"
