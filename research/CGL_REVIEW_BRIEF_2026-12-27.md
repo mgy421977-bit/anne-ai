@@ -104,3 +104,34 @@ E. If code changes are made: branch diff, test commands/output, known limitation
 ## 8. Baseline cautions
 
 The README and roadmap describe a research platform, not AGI or proven general learning. The strategy adaptation benchmark is synthetic/deterministic and does not demonstrate causal understanding or transfer to unseen tasks. Maintain these limitations in all reports.
+
+
+## 9. CGL-02 — conflicting experience and evidence-quality characterization
+
+Additional tests were added to `tests/test_contextual_strategy.py`:
+
+- Different failure classes for the same current strategy cause `StrategyAdapter` to return `ABSTAIN` rather than invent a common cause.
+- A mixed success/failure history remains visible as a 1/2 success rate; the selector does not erase the conflict.
+- A related context with changed explicit conditions is not automatically selected.
+- **Safety finding:** the current `ContextualStrategySelector` counts an `UNVERIFIED` / `safe_to_reuse=False` SUCCESS observation as a success candidate. The characterization test intentionally records this existing behavior. It is not an endorsement or acceptance criterion.
+
+### Evidence-quality gap (high priority)
+
+The selector filters by strategy and exact context fingerprint, but does not currently filter candidates by `factual_status` or `safe_to_reuse`. Therefore, exact-context matching alone does not establish that an outcome is evidence-qualified. Historical outcome scoring and factual verification must remain separate.
+
+No runtime code was changed in this phase. The evidence-quality test is a passing characterization test that makes the limitation reproducible; it does **not** prove the desired safety gate exists. Before enabling this selector to drive consequential strategy reuse, a separately reviewed runtime change should define eligible evidence states and reject or separately weight unverified observations.
+
+### Human-approved transfer boundary
+
+The current selector only chooses among exact explicit-context observations. Tests confirm a related context with changed conditions is not transferred. No first-class proposal/approval/acceptance API for cross-context transfer was found in the inspected selector interface. Accordingly, this phase does not simulate a nonexistent approval workflow: it records that human-approved transfer remains **not implemented / not validated**. Any future transfer proposal must be non-executable until an explicit human approval record is supplied, and approval must not upgrade factual status or grant action authority.
+
+### CGL-02 interpretation
+
+These tests are deterministic unit-level characterization, not live-model evaluations. They establish:
+- conflicting failure classes trigger abstention in the strategy adapter;
+- mixed outcome counts remain inspectable;
+- exact-context boundaries block automatic related-context reuse;
+- unverified success observations are currently counted by the contextual selector (known safety gap).
+
+They do not establish robust conflict resolution under long histories, evidence adjudication, human approval workflow, causal learning, or generalization.
+
