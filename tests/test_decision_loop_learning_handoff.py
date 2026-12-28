@@ -162,3 +162,82 @@ def test_decision_loop_reuses_persisted_learning_after_fresh_runtime(tmp_path) -
     assert adaptation.strategy.strategy == "seek_fresh_independent_evidence"
     assert adaptation.experience.safe_to_reuse is False
     assert second.research_state.decision.action == "RESEARCH"
+
+
+def test_decision_loop_persisted_learning_beats_retrieval_disabled_control(tmp_path, monkeypatch) -> None:
+    """CGL-01 paired control: only the retrieval-enabled arm adapts."""
+    context = {
+        "key": "cgl-01-paired",
+        "conditions": {"mode": "research", "fixture": "evidence_gap"},
+    }
+    outcomes = {}
+
+    for arm in ("retrieval_enabled", "retrieval_disabled"):
+        db_path = tmp_path / f"{arm}.db"
+        seed_runtime = DecisionLoop(memory_db_path=str(db_path))
+        seed_runtime.orchestrator = _StubOrchestrator()
+        seed_runtime.research_loop.critic_loop = _StubCriticLoop()
+        seed_runtime.run(
+            "research question",
+            learning_context=context,
+            strategy="research",
+        )
+
+        # Fresh instance: neither arm can rely on in-process experience history.
+        runtime = DecisionLoop(memory_db_path=str(db_path))
+        runtime.orchestrator = _StubOrchestrator()
+        runtime.research_loop.critic_loop = _StubCriticLoop()
+        if arm == "retrieval_disabled":
+            monkeypatch.setattr(
+                runtime.memory,
+                "get_experience_observations",
+                lambda **_: (),
+            )
+
+        result = runtime.run(
+            "research question",
+            learning_context=context,
+            strategy="research",
+        )
+        assert result.research_state is not None
+        assert result.research_state.adaptive_learning is not None
+        outcomes[arm] = result.research_state
+
+    enabled = outcomes["retrieval_enabled"]
+    disabled = outcomes["retrieval_disabled"]
+    assert enabled.adaptive_learning.strategy.action == "CHANGE"
+    assert enabled.adaptive_learning.strategy.strategy == "seek_fresh_independent_evidence"
+    assert enabled.decision.action == "RESEARCH"
+    assert disabled.adaptive_learning.strategy.action == "KEEP"
+    assert disabled.adaptive_learning.strategy.strategy == "research"
+    assert disabled.decision.action == "REVIEW"
+
+
+def test_decision_loop_persisted_learning_remains_isolated_after_restart(tmp_path) -> None:
+    """A fresh runtime must not import another explicit context's experience."""
+    db_path = tmp_path / "anne.db"
+    first_runtime = DecisionLoop(memory_db_path=str(db_path))
+    first_runtime.orchestrator = _StubOrchestrator()
+    first_runtime.research_loop.critic_loop = _StubCriticLoop()
+    first_runtime.run(
+        "research question",
+        learning_context={"key": "task-a", "conditions": {"mode": "research"}},
+        strategy="research",
+    )
+
+    unrelated_runtime = DecisionLoop(memory_db_path=str(db_path))
+    unrelated_runtime.orchestrator = _StubOrchestrator()
+    unrelated_runtime.research_loop.critic_loop = _StubCriticLoop()
+    unrelated = unrelated_runtime.run(
+        "research question",
+        learning_context={"key": "task-b", "conditions": {"mode": "research"}},
+        strategy="research",
+    )
+
+    assert unrelated.research_state is not None
+    adaptation = unrelated.research_state.adaptive_learning
+    assert adaptation is not None
+    assert adaptation.strategy.action == "KEEP"
+    assert adaptation.strategy.strategy == "research"
+    assert unrelated.research_state.decision.action == "REVIEW"
+
