@@ -134,4 +134,3 @@ These tests are deterministic unit-level characterization, not live-model evalua
 - unverified success observations are currently counted by the contextual selector (known safety gap).
 
 They do not establish robust conflict resolution under long histories, evidence adjudication, human approval workflow, causal learning, or generalization.
-
