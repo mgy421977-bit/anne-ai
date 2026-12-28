@@ -318,4 +318,3 @@ def test_related_context_is_not_automatically_transferred() -> None:
     assert result.selected_by_observation is False
     assert result.strategy == "research"
     assert result.reason == "no_observed_candidate_for_exact_context"
-
