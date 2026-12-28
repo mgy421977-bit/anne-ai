@@ -100,8 +100,8 @@ def test_adaptive_learning_uses_exact_context_observations_for_strategy_choice()
             failure_class="evidence_gap",
             strategy=strategy,
             lesson="observation only",
-            safe_to_reuse=False,
-            factual_status="UNVERIFIED",
+            safe_to_reuse=True,
+            factual_status="VERIFIED",
             context_key="web_research",
             context_conditions=(("freshness", "current"), ("source_count", "2")),
         )
