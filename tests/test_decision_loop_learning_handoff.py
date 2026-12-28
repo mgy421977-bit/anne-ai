@@ -7,6 +7,9 @@ from anne.learning.research_cognitive_loop import ResearchCognitiveLoop
 
 
 class _StubOrchestrator:
+    def __init__(self, verification_status: str = "VERIFIED") -> None:
+        self.verification_status = verification_status
+
     def run(self, raw_input: str, **_: object) -> OrchestrationResult:
         state = CognitiveState(
             raw_input=raw_input,
@@ -15,8 +18,12 @@ class _StubOrchestrator:
             context_map={
                 "intent": "answer",
                 "requires_evidence": True,
-                "verification_status": "UNVERIFIED",
-                "verification_sources": (),
+                "verification_status": self.verification_status,
+                "verification_sources": (
+                    ("synthetic-source",)
+                    if self.verification_status == "VERIFIED"
+                    else ()
+                ),
             },
             action="REVIEW",
             output={
@@ -257,14 +264,14 @@ def test_decision_loop_learning_is_reproducible_across_fresh_runtime_replicates(
             },
         }
         seed_runtime = DecisionLoop(memory_db_path=str(db_path))
-        seed_runtime.orchestrator = _StubOrchestrator()
+        seed_runtime.orchestrator = _StubOrchestrator(verification_status="UNVERIFIED")
         seed_runtime.research_loop.critic_loop = _StubCriticLoop()
         seed = seed_runtime.run(
             "research question", learning_context=context, strategy="research"
         )
 
         runtime = DecisionLoop(memory_db_path=str(db_path))
-        runtime.orchestrator = _StubOrchestrator()
+        runtime.orchestrator = _StubOrchestrator(verification_status="UNVERIFIED")
         runtime.research_loop.critic_loop = _StubCriticLoop()
         result = runtime.run(
             "research question", learning_context=context, strategy="research"
@@ -298,7 +305,7 @@ def test_decision_loop_does_not_transfer_to_related_but_different_conditions_aft
     """Same task key with changed conditions is not an exact-context match."""
     db_path = tmp_path / "anne.db"
     source_runtime = DecisionLoop(memory_db_path=str(db_path))
-    source_runtime.orchestrator = _StubOrchestrator()
+    source_runtime.orchestrator = _StubOrchestrator(verification_status="UNVERIFIED")
     source_runtime.research_loop.critic_loop = _StubCriticLoop()
     source_runtime.run(
         "research question",
@@ -310,7 +317,7 @@ def test_decision_loop_does_not_transfer_to_related_but_different_conditions_aft
     )
 
     transfer_runtime = DecisionLoop(memory_db_path=str(db_path))
-    transfer_runtime.orchestrator = _StubOrchestrator()
+    transfer_runtime.orchestrator = _StubOrchestrator(verification_status="UNVERIFIED")
     transfer_runtime.research_loop.critic_loop = _StubCriticLoop()
     transfer = transfer_runtime.run(
         "research question",
@@ -328,5 +335,5 @@ def test_decision_loop_does_not_transfer_to_related_but_different_conditions_aft
     assert adaptation.strategy.strategy == "research"
     assert adaptation.experience.factual_status == "UNVERIFIED"
     assert adaptation.experience.safe_to_reuse is False
-    assert transfer.research_state.decision.action == "REVIEW"
+    assert transfer.research_state.decision.action == "RESEARCH"
     assert transfer.status != "EXECUTED"
