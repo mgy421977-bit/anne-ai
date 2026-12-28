@@ -58,12 +58,14 @@ Do not label these gaps as absent across the entire repository until you have se
 
 Use existing components only. A first deterministic regression fixture has now been added in `tests/test_decision_loop_learning_handoff.py` (`test_decision_loop_reuses_persisted_learning_after_fresh_runtime`). It writes an exact-context observation through one `DecisionLoop`, constructs a second instance against the same SQLite file, and checks that the second instance changes the strategy to `seek_fresh_independent_evidence` while the experience remains non-authoritative (`safe_to_reuse=False`). This is a process-restart simulation using stubbed orchestration/critic components, not a live model or production-process experiment.
 
-The broader paired experiment remains necessary: add a control with retrieval disabled, repeat deterministic fixtures/seeds, and measure the metrics below. First prepare a reproducible scenario:
-- Cycle 1: create a hypothesis and prediction, deliberately produce an evidence gap or controlled contradiction, record outcome and error.
-- Cycle 2: run the same explicit context through a fresh DecisionLoop backed by the same SQLite memory.
-- The system should retrieve only exact-context observations, alter its next-step strategy if the current policy threshold is met, and preserve the original evidence status.
-- Add a paired control run with experience retrieval disabled.
-- Repeat over deterministic fixtures/seeds; record latency and number of activated subsystems.
+The first paired retrieval-control regression is now implemented in `tests/test_decision_loop_learning_handoff.py` (`test_decision_loop_persisted_learning_beats_retrieval_disabled_control`). Both arms seed the same synthetic evidence-gap observation, then construct a fresh runtime against the same SQLite database. The control arm disables only `get_experience_observations`; the enabled arm changes strategy to `seek_fresh_independent_evidence` and hands off to bounded research, while the control retains the baseline strategy and REVIEW decision. A second regression (`test_decision_loop_persisted_learning_remains_isolated_after_restart`) verifies exact-context isolation across fresh runtime instances.
+
+These are deterministic, stubbed regression tests—not repeated-seed benchmarks, live-model experiments, or proof of general learning. The following broader evaluation remains open:
+- Repeat across multiple deterministic fixtures/seeds and record reproducibility.
+- Measure correct experience recall and strategy adaptation accuracy.
+- Keep cross-context leakage, false VERIFIED promotion, and unauthorized action acceptance at zero.
+- Measure conflict resolution, redundant reactivation, mean/max iterations, latency, and activated subsystem counts.
+- Add a related-task transfer test before describing the behavior as generalizable learning.
 
 Metrics:
 - correct experience recall;
