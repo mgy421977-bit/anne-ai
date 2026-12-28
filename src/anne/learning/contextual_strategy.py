@@ -96,6 +96,8 @@ class ContextualStrategySelector:
                 for item in bounded_experiences
                 if item.strategy == strategy
                 and item.context_fingerprint == context.fingerprint
+                and item.safe_to_reuse
+                and item.factual_status.strip().upper() == "VERIFIED"
             )
             if not relevant:
                 continue
