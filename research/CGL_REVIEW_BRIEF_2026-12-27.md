@@ -1,8 +1,8 @@
 # Cognitive Gear Review — ANNE / CGL
 
-**Date:** 2026-12-27  
-**Target baseline:** `main` at `6762d918691880ac47c016a21cdea9127e6a9318`  
-**Review branch:** `research/cognitive-gear-review-20261227`  
+**Date:** 2026-12-27
+**Target baseline:** `main` at `6762d918691880ac47c016a21cdea9127e6a9318`
+**Review branch:** `research/cognitive-gear-review-20261227`
 **Purpose:** Independent technical review and bounded integration plan. This document does not modify runtime behavior.
 
 ## 1. Repository authority
@@ -91,10 +91,10 @@ A stored observation alone is not proof of learning. Require a measurable future
 
 ## 7. Required deliverables from independent reviewer
 
-A. Architecture/call-graph map with source paths and line references.  
-B. Verified implemented-vs-experimental-vs-missing matrix.  
-C. Test gap list, ranked by risk.  
-D. Reproducible CGL-01 test proposal or added tests.  
+A. Architecture/call-graph map with source paths and line references.
+B. Verified implemented-vs-experimental-vs-missing matrix.
+C. Test gap list, ranked by risk.
+D. Reproducible CGL-01 test proposal or added tests.
 E. If code changes are made: branch diff, test commands/output, known limitations and draft PR URL.
 
 ## 8. Baseline cautions
