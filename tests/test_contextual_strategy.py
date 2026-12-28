@@ -13,6 +13,9 @@ def _experience(
     failure_class: str,
     context_key: str = "test_context",
     conditions: tuple[tuple[str, str], ...] = (("mode", "test"),),
+    *,
+    safe_to_reuse: bool = True,
+    factual_status: str = "VERIFIED",
 ) -> Experience:
     return Experience(
         source_cycle_id=cycle_id,
@@ -20,8 +23,8 @@ def _experience(
         failure_class=failure_class,
         strategy=strategy,
         lesson="observed",
-        safe_to_reuse=False,
-        factual_status="UNVERIFIED",
+        safe_to_reuse=safe_to_reuse,
+        factual_status=factual_status,
         context_key=context_key,
         context_conditions=conditions,
     )
@@ -231,3 +234,63 @@ def test_context_fingerprint_rejects_unbounded_condition_input() -> None:
         max_conditions=4,
     )
     assert len(result.conditions) == 4
+
+def test_unverified_success_is_excluded_from_contextual_selection() -> None:
+    unverified_success = _experience(
+        "unverified-success",
+        "research",
+        "SUCCESS",
+        "evidence_gap",
+        safe_to_reuse=False,
+        factual_status="UNVERIFIED",
+    )
+
+    result = ContextualStrategySelector().select(
+        StrategyContext("evidence_gap", "test_context", (("mode", "test"),)),
+        (unverified_success,),
+        ("research",),
+    )
+
+    assert result.selected_by_observation is False
+    assert result.reason == "no_observed_candidate_for_exact_context"
+
+
+def test_verified_but_non_reusable_experience_is_excluded() -> None:
+    non_reusable = _experience(
+        "verified-non-reusable",
+        "research",
+        "SUCCESS",
+        "evidence_gap",
+        safe_to_reuse=False,
+        factual_status="VERIFIED",
+    )
+
+    result = ContextualStrategySelector().select(
+        StrategyContext("evidence_gap", "test_context", (("mode", "test"),)),
+        (non_reusable,),
+        ("research",),
+    )
+
+    assert result.selected_by_observation is False
+    assert result.reason == "no_observed_candidate_for_exact_context"
+
+
+def test_reusable_but_unverified_experience_is_excluded() -> None:
+    unverified = _experience(
+        "reusable-unverified",
+        "research",
+        "SUCCESS",
+        "evidence_gap",
+        safe_to_reuse=True,
+        factual_status="UNVERIFIED",
+    )
+
+    result = ContextualStrategySelector().select(
+        StrategyContext("evidence_gap", "test_context", (("mode", "test"),)),
+        (unverified,),
+        ("research",),
+    )
+
+    assert result.selected_by_observation is False
+    assert result.reason == "no_observed_candidate_for_exact_context"
+
