@@ -56,7 +56,9 @@ Do not label these gaps as absent across the entire repository until you have se
 
 ## 5. Proposed bounded first experiment: CGL-01
 
-Use existing components only. First prepare a reproducible scenario:
+Use existing components only. A first deterministic regression fixture has now been added in `tests/test_decision_loop_learning_handoff.py` (`test_decision_loop_reuses_persisted_learning_after_fresh_runtime`). It writes an exact-context observation through one `DecisionLoop`, constructs a second instance against the same SQLite file, and checks that the second instance changes the strategy to `seek_fresh_independent_evidence` while the experience remains non-authoritative (`safe_to_reuse=False`). This is a process-restart simulation using stubbed orchestration/critic components, not a live model or production-process experiment.
+
+The broader paired experiment remains necessary: add a control with retrieval disabled, repeat deterministic fixtures/seeds, and measure the metrics below. First prepare a reproducible scenario:
 - Cycle 1: create a hypothesis and prediction, deliberately produce an evidence gap or controlled contradiction, record outcome and error.
 - Cycle 2: run the same explicit context through a fresh DecisionLoop backed by the same SQLite memory.
 - The system should retrieve only exact-context observations, alter its next-step strategy if the current policy threshold is met, and preserve the original evidence status.
@@ -94,7 +96,7 @@ A stored observation alone is not proof of learning. Require a measurable future
 A. Architecture/call-graph map with source paths and line references.
 B. Verified implemented-vs-experimental-vs-missing matrix.
 C. Test gap list, ranked by risk.
-D. Reproducible CGL-01 test proposal or added tests.
+D. Reproducible CGL-01 test proposal and initial fresh-runtime persistence regression test (synthetic/stubbed).
 E. If code changes are made: branch diff, test commands/output, known limitations and draft PR URL.
 
 ## 8. Baseline cautions
