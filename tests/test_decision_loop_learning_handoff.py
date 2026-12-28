@@ -15,8 +15,8 @@ class _StubOrchestrator:
             context_map={
                 "intent": "answer",
                 "requires_evidence": True,
-                "verification_status": "VERIFIED",
-                "verification_sources": ("synthetic-source",),
+                "verification_status": "UNVERIFIED",
+                "verification_sources": (),
             },
             action="REVIEW",
             output={
@@ -240,3 +240,76 @@ def test_decision_loop_persisted_learning_remains_isolated_after_restart(tmp_pat
     assert adaptation.strategy.action == "KEEP"
     assert adaptation.strategy.strategy == "research"
     assert unrelated.research_state.decision.action == "REVIEW"
+
+def test_decision_loop_learning_is_reproducible_across_fresh_runtime_replicates(tmp_path) -> None:
+    """Repeated isolated replicas must produce the same bounded handoff."""
+    observed = []
+    for replicate in range(5):
+        db_path = tmp_path / f"replicate-{replicate}.db"
+        context = {
+            "key": "cgl-reproducibility",
+            "conditions": {"mode": "research", "fixture": "evidence_gap", "replicate": replicate},
+        }
+        seed_runtime = DecisionLoop(memory_db_path=str(db_path))
+        seed_runtime.orchestrator = _StubOrchestrator()
+        seed_runtime.research_loop.critic_loop = _StubCriticLoop()
+        seed = seed_runtime.run("research question", learning_context=context, strategy="research")
+
+        runtime = DecisionLoop(memory_db_path=str(db_path))
+        runtime.orchestrator = _StubOrchestrator()
+        runtime.research_loop.critic_loop = _StubCriticLoop()
+        result = runtime.run("research question", learning_context=context, strategy="research")
+
+        assert seed.research_state is not None
+        assert result.research_state is not None
+        assert result.research_state.adaptive_learning is not None
+        adaptive = result.research_state.adaptive_learning
+        assert adaptive.experience.factual_status == "UNVERIFIED"
+        assert adaptive.experience.safe_to_reuse is False
+        assert result.as_dict()["factual_status"] == "unverified"
+        assert result.status != "EXECUTED"
+        assert result.action == "REVIEW"
+        observed.append((adaptive.strategy.action, adaptive.strategy.strategy, result.research_state.decision.action))
+
+    assert observed == [
+        ("CHANGE", "seek_fresh_independent_evidence", "RESEARCH")
+    ] * 5
+
+
+def test_decision_loop_does_not_transfer_to_related_but_different_conditions_after_restart(tmp_path) -> None:
+    """Same task key with changed conditions is not an exact-context match."""
+    db_path = tmp_path / "anne.db"
+    source_runtime = DecisionLoop(memory_db_path=str(db_path))
+    source_runtime.orchestrator = _StubOrchestrator()
+    source_runtime.research_loop.critic_loop = _StubCriticLoop()
+    source_runtime.run(
+        "research question",
+        learning_context={
+            "key": "transfer-check",
+            "conditions": {"mode": "research", "source_count": 1, "freshness": "stale"},
+        },
+        strategy="research",
+    )
+
+    transfer_runtime = DecisionLoop(memory_db_path=str(db_path))
+    transfer_runtime.orchestrator = _StubOrchestrator()
+    transfer_runtime.research_loop.critic_loop = _StubCriticLoop()
+    transfer = transfer_runtime.run(
+        "research question",
+        learning_context={
+            "key": "transfer-check",
+            "conditions": {"mode": "research", "source_count": 2, "freshness": "current"},
+        },
+        strategy="research",
+    )
+
+    assert transfer.research_state is not None
+    adaptation = transfer.research_state.adaptive_learning
+    assert adaptation is not None
+    assert adaptation.strategy.action == "KEEP"
+    assert adaptation.strategy.strategy == "research"
+    assert adaptation.experience.factual_status == "UNVERIFIED"
+    assert adaptation.experience.safe_to_reuse is False
+    assert transfer.research_state.decision.action == "REVIEW"
+    assert transfer.status != "EXECUTED"
+
