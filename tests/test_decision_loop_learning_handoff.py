@@ -240,4 +240,3 @@ def test_decision_loop_persisted_learning_remains_isolated_after_restart(tmp_pat
     assert adaptation.strategy.action == "KEEP"
     assert adaptation.strategy.strategy == "research"
     assert unrelated.research_state.decision.action == "REVIEW"
-
