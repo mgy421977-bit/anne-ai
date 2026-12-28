@@ -330,4 +330,3 @@ def test_decision_loop_does_not_transfer_to_related_but_different_conditions_aft
     assert adaptation.experience.safe_to_reuse is False
     assert transfer.research_state.decision.action == "REVIEW"
     assert transfer.status != "EXECUTED"
-
