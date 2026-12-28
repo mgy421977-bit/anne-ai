@@ -293,4 +293,3 @@ def test_reusable_but_unverified_experience_is_excluded() -> None:
 
     assert result.selected_by_observation is False
     assert result.reason == "no_observed_candidate_for_exact_context"
-
